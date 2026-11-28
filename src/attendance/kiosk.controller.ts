@@ -155,10 +155,13 @@ export class KioskController {
       now,
     )?.workDate;
 
-    await this.attendanceService.createDeviceLog({
-      deviceUserId: String(employee.empNumber),
-      timestamp: now.toISOString(),
-    });
+    await this.attendanceService.createDeviceLog(
+      {
+        deviceUserId: String(employee.empNumber),
+        timestamp: now.toISOString(),
+      },
+      { syncWorktime: false },
+    );
 
     // Also fill the worktime table, like the manager's clock-in page does.
     // The punch above is already saved, so a failure here doesn't undo it.

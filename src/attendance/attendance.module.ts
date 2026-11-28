@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { WorktimeSyncModule } from '../worktime-sync/worktime-sync.module';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { AttendanceService } from './attendance.service';
@@ -26,6 +27,7 @@ import { CompaniesModule } from '../companies/companies.module';
     WorktimeModule,
     PlanningModule,
     CompaniesModule,
+    WorktimeSyncModule,
 
     MongooseModule.forFeature([
       {

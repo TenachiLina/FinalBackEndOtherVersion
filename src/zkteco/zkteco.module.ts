@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { WorktimeSyncModule } from '../worktime-sync/worktime-sync.module';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ZktecoController } from './zkteco.controller';
 import { ZktecoService } from './zkteco.service';
@@ -13,6 +14,7 @@ import { RawAttendanceLog, RawAttendanceLogSchema } from '../attendance/raw-atte
 @Module({
   imports: [
     CompaniesModule,
+    WorktimeSyncModule,
     MongooseModule.forFeature([
       {
         name: ZktecoAttendanceEvent.name,

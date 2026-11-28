@@ -20,6 +20,10 @@ import {
   RawAttendanceLog,
   RawAttendanceLogDocument,
 } from './raw-attendance-log.schema';
+import {
+  WorktimeSyncService,
+  type PunchChange,
+} from '../worktime-sync/worktime-sync.service';
 
 /**
  * node-zklib reads the machine's clock (the company's local time) and builds a
@@ -59,6 +63,8 @@ export class AttendanceService {
     private deviceService: AttendanceDeviceService,
 
     private companiesService: CompaniesService,
+
+    private worktimeSync: WorktimeSyncService,
   ) {}
 
   // The company's clock, as in "+01:00"; Algeria when it can't be read
@@ -83,6 +89,8 @@ export class AttendanceService {
     throw new BadRequestException('Invalid timestamp');
   }
 
+  const before = await this.rawLogModel.findById(id).lean().exec();
+
   const updatedLog = await this.rawLogModel
     .findByIdAndUpdate(
       id,
@@ -94,6 +102,14 @@ export class AttendanceService {
   if (!updatedLog) {
     throw new NotFoundException('Attendance log not found');
   }
+
+  await this.worktimeSync.punchesChanged([
+    {
+      deviceUserId: updatedLog.deviceUserId,
+      added: updatedLog.timestamp,
+      removed: before?.timestamp,
+    },
+  ]);
 
   return {
     status: 'success',
@@ -111,6 +127,7 @@ export class AttendanceService {
       await this.deviceService.getAttendanceLogs();
 
     let newCount = 0;
+    const newPunches: PunchChange[] = [];
     let skippedCount = 0;
     const offset = await this.utcOffset();
 
@@ -163,8 +180,11 @@ export class AttendanceService {
         });
 
         newCount++;
+        newPunches.push({ deviceUserId, added: timestamp });
       }
     }
+
+    await this.worktimeSync.punchesChanged(newPunches);
 
     this.logger.log(
       `Sync complete — ${newCount} new logs saved out of ${logs.length} total, ${skippedCount} skipped`,
@@ -175,11 +195,15 @@ export class AttendanceService {
   // MANUAL PUNCH
   // ============================================================
 
+  /**
+   * `syncWorktime: false` is for the kiosk, which saves the day's record
+   * itself from the button pressed.
+   */
  async createDeviceLog(data: {
   deviceUserId: string;
   timestamp: string;
   processed?: boolean;
-}) {
+}, { syncWorktime = true }: { syncWorktime?: boolean } = {}) {
   const deviceUserId = String(data.deviceUserId ?? "")
     .replace(/[\u0000-\u001F\u007F]/g, "")
     .trim();
@@ -214,6 +238,12 @@ export class AttendanceService {
   this.logger.log(
     `Manual punch created — employee ${deviceUserId} at ${timestamp.toISOString()} — ID: ${deviceLogId}`,
   );
+
+  if (syncWorktime) {
+    await this.worktimeSync.punchesChanged([
+      { deviceUserId, added: timestamp },
+    ]);
+  }
 
   return log;
 }
@@ -369,6 +399,13 @@ export class AttendanceService {
         'Attendance log not found',
       );
     }
+
+    await this.worktimeSync.punchesChanged([
+      {
+        deviceUserId: deletedLog.deviceUserId,
+        removed: deletedLog.timestamp,
+      },
+    ]);
 
     this.logger.log(
       `Attendance log deleted — MongoDB ID: ${id}`,
