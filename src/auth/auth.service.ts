@@ -10,6 +10,7 @@ import * as bcrypt from 'bcryptjs';
 import { UsersService } from './users.service';
 import { CompaniesService } from '../companies/companies.service';
 import type { CompanyDocument } from '../companies/company.schema';
+import { subscriptionState } from '../companies/subscription.util';
 import type { UserDocument } from './user.schema';
 import type { AuthUser } from './auth.decorators';
 import { SessionsService } from './sessions.service';
@@ -36,6 +37,11 @@ export function toAuthUser(user: UserDocument): AuthUser {
   };
 }
 
+/** The signed-in user as the app shows them: who they are, plus their photo. */
+export function toProfile(user: UserDocument) {
+  return { ...toAuthUser(user), photo: user.photo || null };
+}
+
 /** What the frontend needs to know about the company it is working in. */
 export function toCompanyInfo(company: CompanyDocument | null) {
   if (!company) return null;
@@ -46,7 +52,21 @@ export function toCompanyInfo(company: CompanyDocument | null) {
     branding: company.branding ?? {},
     active: company.active,
     features: company.features,
+    // Pages switched off inside those features
+    disabledPages: company.disabledPages ?? [],
     settings: company.settings,
+    // Where the subscription stands: the app warns before the end and shows
+    // read-only after it. No prices or payments here.
+    subscription: subscriptionState(company.subscription),
+  };
+}
+
+/** A company as the super admin sees it: everything, plus where its subscription stands. */
+export function toCompanySummary(company: CompanyDocument) {
+  return {
+    ...company.toObject(),
+    id: String(company._id),
+    subscriptionState: subscriptionState(company.subscription),
   };
 }
 
@@ -107,7 +127,7 @@ export class AuthService {
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
       expiresIn: tokens.expiresIn,
-      user: toAuthUser(user),
+      user: toProfile(user),
       company: toCompanyInfo(company),
     };
   }

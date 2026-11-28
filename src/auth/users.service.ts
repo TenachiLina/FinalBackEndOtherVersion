@@ -39,7 +39,18 @@ export interface UpdateUserInput {
   role?: Role;
   active?: boolean;
   employeeId?: string | null;
+  /** true archives the account (it can't sign in any more), false brings it back */
+  archived?: boolean;
 }
+
+export interface ProfileInput {
+  name?: unknown;
+  /** A data URL, or "" / null to remove the photo */
+  photo?: unknown;
+}
+
+const PHOTO_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+const MAX_PHOTO_CHARS = 280_000; // ~200 KB image
 
 /**
  * Company users. Every method takes the company it works in, so an admin of
@@ -94,14 +105,21 @@ export class UsersService {
     return role as Role;
   }
 
-  // Only managers are linked to an employee; one account per employee.
+  // Managers may be linked to an employee, staff accounts must be; one
+  // account per employee.
   private async validateEmployeeLink(
     employeeId: unknown,
     role: Role,
     companyId: string,
     userId?: string,
   ): Promise<Types.ObjectId | null> {
-    if (role !== 'manager' || employeeId == null || employeeId === '') {
+    const missing = employeeId == null || employeeId === '';
+    if (role === 'staff' && missing) {
+      throw new BadRequestException(
+        'An employee account must be linked to an employee',
+      );
+    }
+    if ((role !== 'manager' && role !== 'staff') || missing) {
       return null;
     }
     const id = String(employeeId);
@@ -137,6 +155,39 @@ export class UsersService {
       .exec();
   }
 
+  /**
+   * What someone may change about their own account: their name and photo.
+   * The email, role and company stay with the admin.
+   */
+  async updateOwnProfile(id: string, input: ProfileInput): Promise<UserDocument> {
+    const user = await this.findById(id);
+    if (!user) throw new NotFoundException('User not found');
+    if (input.name !== undefined) {
+      const name = typeof input.name === 'string' ? input.name.trim() : '';
+      if (!name) throw new BadRequestException('Name is required');
+      if (name.length > 80) {
+        throw new BadRequestException('Name must be at most 80 characters');
+      }
+      user.name = name;
+    }
+    if (input.photo !== undefined) {
+      if (input.photo === null || input.photo === '') {
+        user.photo = undefined;
+      } else if (
+        typeof input.photo !== 'string' ||
+        !PHOTO_RE.test(input.photo) ||
+        input.photo.length > MAX_PHOTO_CHARS
+      ) {
+        throw new BadRequestException(
+          'The photo must be a PNG, JPEG or WebP image of at most 200 KB',
+        );
+      } else {
+        user.photo = input.photo;
+      }
+    }
+    return user.save();
+  }
+
   // Unscoped: used by the auth guard, which then checks the user's company.
   findById(id: string): Promise<UserDocument | null> {
     if (!Types.ObjectId.isValid(id)) return Promise.resolve(null);
@@ -166,7 +217,7 @@ export class UsersService {
     }));
   }
 
-  /** Creates a company user (admin or manager). */
+  /** Creates a company user (admin, manager, kiosk or staff). */
   create(companyId: string, input: CreateUserInput) {
     return this.createUser(
       input,
@@ -226,6 +277,11 @@ export class UsersService {
     }
     if (input.role !== undefined) user.role = this.validateRole(input.role);
     if (input.active !== undefined) user.active = Boolean(input.active);
+    if (input.archived !== undefined) {
+      // An archived account can't sign in; restoring gives the access back
+      user.isArchived = Boolean(input.archived);
+      user.active = !user.isArchived;
+    }
     if (input.employeeId !== undefined || input.role !== undefined) {
       user.employeeId = await this.validateEmployeeLink(
         input.employeeId !== undefined ? input.employeeId : user.employeeId,

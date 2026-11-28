@@ -27,6 +27,9 @@ export class CompanySettings {
   @Prop({ default: 26 }) workingDaysPerMonth!: number;
   // Share of earned pay offered as a weekly advance (0.5 = half)
   @Prop({ default: 0.5 }) weeklyAdvanceRatio!: number;
+  // Days after the end of a month at which it closes by itself (its hours
+  // and pay can then no longer change). Empty: months are closed by hand only.
+  @Prop({ type: Number, default: null }) monthCloseDelayDays?: number | null;
   // Payslip header (the company name comes from Company.name)
   @Prop({ trim: true }) payslipActivity?: string;
   @Prop({ trim: true }) payslipAddress?: string;
@@ -42,6 +45,9 @@ export class CompanyDevice {
   @Prop({ trim: true }) name?: string;
   // Address the server reaches the machine at, for Sync and /device/*
   @Prop({ trim: true }) ip?: string;
+  // The last time the machine talked to the server (ADMS push). A machine
+  // that was talking and stopped is reported in the notifications.
+  @Prop({ type: Date }) lastSeenAt?: Date;
 }
 export const CompanyDeviceSchema = SchemaFactory.createForClass(CompanyDevice);
 
@@ -58,6 +64,36 @@ export class CompanyBranding {
 }
 export const CompanyBrandingSchema =
   SchemaFactory.createForClass(CompanyBranding);
+
+export interface SubscriptionPayment {
+  _id: unknown;
+  date: string; // "YYYY-MM-DD"
+  amount: number;
+  method?: string;
+  reference?: string;
+  note?: string;
+  // Months this payment added to the subscription
+  months: number;
+  recordedBy: string;
+  recordedAt: Date;
+}
+
+export interface CompanySubscription {
+  packId: unknown;
+  packName: string;
+  // A trial or a paid period; "expired" is worked out from endsAt
+  status: 'trial' | 'active';
+  startsAt: Date;
+  // The subscription runs through this moment
+  endsAt: Date;
+  // null: no limit
+  maxEmployees: number | null;
+  price: number | null;
+  currency: string | null;
+  periodMonths: number | null;
+  note?: string;
+  payments: SubscriptionPayment[];
+}
 
 export type CompanyDocument = Company & Document;
 
@@ -76,6 +112,14 @@ export class Company {
   settings!: CompanySettings;
   @Prop({ type: [CompanyDeviceSchema], default: [] })
   devices!: CompanyDevice[];
+
+  // Pages switched off one by one inside the features above (see pages.ts)
+  @Prop({ type: [String], default: [] }) disabledPages!: string[];
+
+  // The pack the company has, until when, and the payments recorded for it
+  // (see SubscriptionsService). Null: no end date and no limit.
+  @Prop({ type: Object, default: null })
+  subscription!: CompanySubscription | null;
 }
 
 export const CompanySchema = SchemaFactory.createForClass(Company);

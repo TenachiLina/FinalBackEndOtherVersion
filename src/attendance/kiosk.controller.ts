@@ -10,7 +10,8 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { KioskAllowed, RequireFeature, Roles } from '../auth/auth.decorators';
+import { KioskAllowed, RequireFeature,
+  RequirePage, Roles } from '../auth/auth.decorators';
 import { Employee, EmployeeDocument } from '../employees/employee.shema';
 import {
   RawAttendanceLog,
@@ -58,6 +59,7 @@ const formatMin = (n: number) =>
 @KioskAllowed()
 @Roles('admin', 'manager', 'employee')
 @RequireFeature('clockin')
+@RequirePage('kiosk')
 @Controller('kiosk')
 export class KioskController {
   private readonly logger = new Logger(KioskController.name);
@@ -80,7 +82,7 @@ export class KioskController {
     const now = new Date();
     const [employees, recent, planned] = await Promise.all([
       this.employeeModel
-        .find()
+        .find({ isArchived: { $ne: true } })
         .select('empNumber firstName lastName personalImage')
         .sort({ firstName: 1, lastName: 1 })
         .lean()
@@ -118,7 +120,7 @@ export class KioskController {
     const empNumber = Number(body?.empNumber);
     const employee = Number.isFinite(empNumber)
       ? await this.employeeModel
-          .findOne({ empNumber })
+          .findOne({ empNumber, isArchived: { $ne: true } })
           .select('empNumber firstName lastName')
           .lean()
           .exec()

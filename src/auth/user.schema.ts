@@ -12,12 +12,14 @@ export class User {
   @Prop({ required: true, unique: true, lowercase: true, trim: true })
   email!: string;
   @Prop({ required: true, trim: true }) name!: string;
+  // Small picture as a data URL (data:image/png;base64,...), set by the user
+  @Prop() photo?: string;
   // bcrypt hash, never returned by the API
   @Prop({ required: true, select: false }) passwordHash!: string;
   @Prop({
     type: String,
     required: true,
-    enum: ['superadmin', 'admin', 'manager', 'employee'],
+    enum: ['superadmin', 'admin', 'manager', 'employee', 'staff'],
     default: 'manager',
   })
   role!: Role;
@@ -30,8 +32,11 @@ export class User {
   })
   companyId!: Types.ObjectId | null;
   @Prop({ default: true }) active!: boolean;
+  // Someone who left: can't sign in, off the Users list, kept for the activity log
+  @Prop({ default: false }) isArchived?: boolean;
   // For a manager: the employee record that is this person. Other managers
   // don't see that employee on salary pages (see ManagerVisibilityService).
+  // For a staff account: required, the employee whose data the account reads.
   @Prop({
     type: MongooseSchema.Types.ObjectId,
     ref: 'Employee',

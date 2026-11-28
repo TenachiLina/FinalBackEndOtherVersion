@@ -93,6 +93,22 @@ const EXACT: Record<string, Tr> = {
     fr: 'Ce compte peut seulement pointer les arrivées et départs',
     ar: 'هذا الحساب مخصص لتسجيل الحضور والانصراف فقط',
   },
+  'This account can only see its own information': {
+    fr: 'Ce compte peut seulement consulter ses propres informations',
+    ar: 'هذا الحساب يمكنه فقط الاطلاع على معلوماته الخاصة',
+  },
+  'An employee account must be linked to an employee': {
+    fr: 'Un compte employé doit être rattaché à un employé',
+    ar: 'يجب ربط حساب الموظف بموظف',
+  },
+  'Your account is not linked to an employee': {
+    fr: "Votre compte n'est rattaché à aucun employé",
+    ar: 'حسابك غير مرتبط بأي موظف',
+  },
+  'year and month are required (e.g. year=2026&month=11)': {
+    fr: 'year et month sont obligatoires (ex. year=2026&month=11)',
+    ar: 'السنة والشهر مطلوبان (مثال: year=2026&month=11)',
+  },
   'Choose a company first': {
     fr: "Choisissez d'abord une entreprise",
     ar: 'اختر شركة أولًا',
@@ -227,6 +243,175 @@ const EXACT: Record<string, Tr> = {
     fr: 'La période ne peut pas dépasser 366 jours',
     ar: 'لا يمكن أن تتجاوز الفترة 366 يومًا',
   },
+  'This month is closed: its hours and pay can no longer be changed': {
+    fr: 'Ce mois est clôturé : ses heures et sa paie ne peuvent plus être modifiées',
+    ar: 'هذا الشهر مغلق: لا يمكن تعديل ساعاته ورواتبه بعد الآن',
+  },
+  'This month is not over yet': {
+    fr: "Ce mois n'est pas encore terminé",
+    ar: 'هذا الشهر لم ينته بعد',
+  },
+  'This month is already closed': {
+    fr: 'Ce mois est déjà clôturé',
+    ar: 'هذا الشهر مغلق بالفعل',
+  },
+  'This month is not closed': {
+    fr: "Ce mois n'est pas clôturé",
+    ar: 'هذا الشهر ليس مغلقًا',
+  },
+  'year must be a year (e.g. 2026)': {
+    fr: "L'année doit être une année (ex. 2026)",
+    ar: 'يجب أن تكون السنة سنة صحيحة (مثال: 2026)',
+  },
+  'Days before a month closes must be a whole number between 0 and 365': {
+    fr: 'Le nombre de jours avant la clôture doit être un entier entre 0 et 365',
+    ar: 'يجب أن يكون عدد الأيام قبل إغلاق الشهر عددًا صحيحًا بين 0 و 365',
+  },
+  'This page is not enabled for this company': {
+    fr: "Cette page n'est pas activée pour cette entreprise",
+    ar: 'هذه الصفحة غير مفعّلة لهذه الشركة',
+  },
+  'Your subscription has ended: the account is read-only until it is renewed': {
+    fr: "Votre abonnement est terminé : le compte est en lecture seule jusqu'à son renouvellement",
+    ar: 'انتهى اشتراككم: الحساب للقراءة فقط إلى أن يُجدَّد',
+  },
+  'Your pack is full: it has no room for another employee. Contact us to upgrade': {
+    fr: "Votre pack est complet : il n'y a plus de place pour un autre employé. Contactez-nous pour passer au pack supérieur",
+    ar: 'باقتكم ممتلئة: لا يوجد مكان لموظف آخر. اتصلوا بنا للترقية',
+  },
+  'Pack not found': {
+    fr: 'Pack introuvable',
+    ar: 'الباقة غير موجودة',
+  },
+  'This pack is used by a company: archive it instead of deleting it': {
+    fr: 'Ce pack est utilisé par une entreprise : archivez-le au lieu de le supprimer',
+    ar: 'هذه الباقة مستخدمة من طرف شركة: أرشفوها بدل حذفها',
+  },
+  'Pack name is required': {
+    fr: 'Le nom du pack est obligatoire',
+    ar: 'اسم الباقة مطلوب',
+  },
+  'Pack name must be at most 60 characters': {
+    fr: 'Le nom du pack ne peut pas dépasser 60 caractères',
+    ar: 'يجب ألا يتجاوز اسم الباقة 60 حرفًا',
+  },
+  'Description must be at most 300 characters': {
+    fr: 'La description ne peut pas dépasser 300 caractères',
+    ar: 'يجب ألا يتجاوز الوصف 300 حرف',
+  },
+  'Price must be 0 or more': {
+    fr: 'Le prix doit être supérieur ou égal à 0',
+    ar: 'يجب أن يكون السعر 0 أو أكثر',
+  },
+  'Billing period must be 1 to 36 months': {
+    fr: 'La période de facturation doit être de 1 à 36 mois',
+    ar: 'يجب أن تكون فترة الفوترة من 1 إلى 36 شهرًا',
+  },
+  'Unknown page': {
+    fr: 'Page inconnue',
+    ar: 'صفحة غير معروفة',
+  },
+  'Employee limit must be a whole number, or empty for no limit': {
+    fr: "La limite d'employés doit être un nombre entier, ou vide pour aucune limite",
+    ar: 'يجب أن يكون حد الموظفين عددًا صحيحًا، أو فارغًا لعدم التحديد',
+  },
+  'Trial length must be 0 to 365 days': {
+    fr: "La durée de l'essai doit être de 0 à 365 jours",
+    ar: 'يجب أن تكون مدة التجربة من 0 إلى 365 يومًا',
+  },
+  'Trial length must be 1 to 365 days': {
+    fr: "La durée de l'essai doit être de 1 à 365 jours",
+    ar: 'يجب أن تكون مدة التجربة من 1 إلى 365 يومًا',
+  },
+  'A pack with this name already exists': {
+    fr: 'Un pack portant ce nom existe déjà',
+    ar: 'توجد باقة بهذا الاسم بالفعل',
+  },
+  'Choose a trial or a paid subscription': {
+    fr: 'Choisissez un essai ou un abonnement payant',
+    ar: 'اختاروا تجربة أو اشتراكًا مدفوعًا',
+  },
+  'This pack is archived: choose another one': {
+    fr: 'Ce pack est archivé : choisissez-en un autre',
+    ar: 'هذه الباقة مؤرشفة: اختاروا باقة أخرى',
+  },
+  'Choose a pack': {
+    fr: 'Choisissez un pack',
+    ar: 'اختاروا باقة',
+  },
+  'Start date must be YYYY-MM-DD': {
+    fr: 'La date de début doit être au format AAAA-MM-JJ',
+    ar: 'يجب أن يكون تاريخ البداية بصيغة YYYY-MM-DD',
+  },
+  'End date must be YYYY-MM-DD': {
+    fr: 'La date de fin doit être au format AAAA-MM-JJ',
+    ar: 'يجب أن يكون تاريخ النهاية بصيغة YYYY-MM-DD',
+  },
+  'Months must be 1 to 36': {
+    fr: 'Le nombre de mois doit être de 1 à 36',
+    ar: 'يجب أن يكون عدد الأشهر من 1 إلى 36',
+  },
+  'Months must be 0 to 36': {
+    fr: 'Le nombre de mois doit être de 0 à 36',
+    ar: 'يجب أن يكون عدد الأشهر من 0 إلى 36',
+  },
+  'The end date must be on or after the start': {
+    fr: 'La date de fin doit être égale ou postérieure au début',
+    ar: 'يجب أن يكون تاريخ النهاية في يوم البداية أو بعده',
+  },
+  'Give this company a pack before recording a payment': {
+    fr: "Attribuez un pack à cette entreprise avant d'enregistrer un paiement",
+    ar: 'امنحوا هذه الشركة باقة قبل تسجيل دفعة',
+  },
+  'Note must be at most 300 characters': {
+    fr: 'La note ne peut pas dépasser 300 caractères',
+    ar: 'يجب ألا تتجاوز الملاحظة 300 حرف',
+  },
+  'Payment method must be at most 40 characters': {
+    fr: 'Le mode de paiement ne peut pas dépasser 40 caractères',
+    ar: 'يجب ألا تتجاوز طريقة الدفع 40 حرفًا',
+  },
+  'Reference must be at most 80 characters': {
+    fr: 'La référence ne peut pas dépasser 80 caractères',
+    ar: 'يجب ألا يتجاوز المرجع 80 حرفًا',
+  },
+  'status must be active, archived or all': {
+    fr: 'Le statut doit être active, archived ou all',
+    ar: 'يجب أن تكون الحالة active أو archived أو all',
+  },
+  'This employee has planning, hours or pay on record: archive them instead of deleting them':
+    {
+      fr: "Cet employé a du planning, des heures ou de la paie enregistrés : archivez-le au lieu de le supprimer",
+      ar: 'لهذا الموظف تخطيط أو ساعات أو رواتب مسجّلة: أرشفوه بدل حذفه',
+    },
+  'This post is used in the planning: archive it instead of deleting it': {
+    fr: 'Ce poste est utilisé dans le planning : archivez-le au lieu de le supprimer',
+    ar: 'هذا المنصب مستخدم في التخطيط: أرشفوه بدل حذفه',
+  },
+  "You can't archive your own employee record": {
+    fr: 'Vous ne pouvez pas archiver votre propre fiche employé',
+    ar: 'لا يمكنكم أرشفة ملفكم الوظيفي',
+  },
+  'keys must be a list of notification keys': {
+    fr: 'keys doit être une liste de clés de notification',
+    ar: 'يجب أن تكون keys قائمة بمفاتيح الإشعارات',
+  },
+  'Name must be at most 80 characters': {
+    fr: 'Le nom ne peut pas dépasser 80 caractères',
+    ar: 'يجب ألا يتجاوز الاسم 80 حرفًا',
+  },
+  'The photo must be a PNG, JPEG or WebP image of at most 200 KB': {
+    fr: 'La photo doit être une image PNG, JPEG ou WebP de 200 Ko au maximum',
+    ar: 'يجب أن تكون الصورة بصيغة PNG أو JPEG أو WebP وبحجم 200 كيلوبايت على الأكثر',
+  },
+  'empId must be an employee number': {
+    fr: "empId doit être un numéro d'employé",
+    ar: 'يجب أن يكون empId رقم موظف',
+  },
+  'month must be YYYY-MM (e.g. 2026-11)': {
+    fr: 'Le mois doit être au format AAAA-MM (ex. 2026-11)',
+    ar: 'يجب أن يكون الشهر بصيغة YYYY-MM (مثال: 2026-11)',
+  },
   'emp_id is required': { fr: "L'employé est obligatoire", ar: 'الموظف مطلوب' },
   'reason is required': { fr: 'Le motif est obligatoire', ar: 'السبب مطلوب' },
   'Choose the month to copy and the month to copy to': {
@@ -252,6 +437,51 @@ const EXACT: Record<string, Tr> = {
   'Invalid planning date': {
     fr: 'Date de planning invalide',
     ar: 'تاريخ التخطيط غير صالح',
+  },
+  // correction requests (employees report mistakes from the mobile app)
+  'Choose what the mistake is about: worked time, an advance or a bonus': {
+    fr: "Choisissez l'objet de l'erreur : temps travaillé, avance ou prime",
+    ar: 'اختر موضوع الخطأ: وقت العمل أو سلفة أو مكافأة',
+  },
+  'Describe the mistake in a few words': {
+    fr: "Décrivez l'erreur en quelques mots",
+    ar: 'صف الخطأ في بضع كلمات',
+  },
+  'The message can be at most 500 characters': {
+    fr: 'Le message ne peut pas dépasser 500 caractères',
+    ar: 'لا يمكن أن تتجاوز الرسالة 500 حرف',
+  },
+  'The reply can be at most 500 characters': {
+    fr: 'La réponse ne peut pas dépasser 500 caractères',
+    ar: 'لا يمكن أن يتجاوز الرد 500 حرف',
+  },
+  'Choose Corrected or Rejected': {
+    fr: 'Choisissez Corrigé ou Refusé',
+    ar: 'اختر تم التصحيح أو مرفوض',
+  },
+  'status must be pending, corrected, rejected or all': {
+    fr: 'Le statut doit être pending, corrected, rejected ou all',
+    ar: 'يجب أن تكون الحالة pending أو corrected أو rejected أو all',
+  },
+  'This record was not found': {
+    fr: 'Cet enregistrement est introuvable',
+    ar: 'هذا السجل غير موجود',
+  },
+  'You already reported this. Wait for the answer.': {
+    fr: 'Vous avez déjà signalé cela. Attendez la réponse.',
+    ar: 'لقد أبلغت عن هذا بالفعل. انتظر الرد.',
+  },
+  'You have too many reports waiting. Wait for the answers first.': {
+    fr: "Vous avez trop de signalements en attente. Attendez d'abord les réponses.",
+    ar: 'لديك بلاغات كثيرة قيد الانتظار. انتظر الردود أولًا.',
+  },
+  'Correction request not found': {
+    fr: 'Demande de correction introuvable',
+    ar: 'طلب التصحيح غير موجود',
+  },
+  'This request was already handled': {
+    fr: 'Cette demande a déjà été traitée',
+    ar: 'تمت معالجة هذا الطلب بالفعل',
   },
   // generic (AllExceptionsFilter)
   'The data sent was not valid': {
@@ -299,6 +529,33 @@ const FIELDS: Record<string, Tr> = {
   'device serial': { fr: 'numéro de série', ar: 'الرقم التسلسلي' },
   email: { fr: 'e-mail', ar: 'البريد الإلكتروني' },
   value: { fr: 'valeur', ar: 'القيمة' },
+  'job title': { fr: 'poste', ar: 'المسمى الوظيفي' },
+  'family status': { fr: 'situation familiale', ar: 'الحالة العائلية' },
+  'date of birth': { fr: 'date de naissance', ar: 'تاريخ الميلاد' },
+  'hire date': { fr: "date d'embauche", ar: 'تاريخ التوظيف' },
+  'insurance number': { fr: "numéro d'assurance", ar: 'رقم التأمين' },
+  'declared salary': { fr: 'salaire déclaré', ar: 'الراتب المصرّح به' },
+  photo: { fr: 'photo', ar: 'الصورة' },
+  'work date': { fr: 'date de travail', ar: 'تاريخ العمل' },
+  address: { fr: 'adresse', ar: 'العنوان' },
+  insured: { fr: 'assuré', ar: 'مؤمَّن' },
+  'clock-in time': { fr: "heure d'arrivée", ar: 'وقت الدخول' },
+  'clock-out time': { fr: 'heure de départ', ar: 'وقت الخروج' },
+  'worked hours': { fr: 'heures travaillées', ar: 'ساعات العمل' },
+  'late minutes': { fr: 'minutes de retard', ar: 'دقائق التأخير' },
+  'overtime minutes': {
+    fr: "minutes d'heures supplémentaires",
+    ar: 'دقائق العمل الإضافي',
+  },
+  consumption: { fr: 'consommation', ar: 'الاستهلاك' },
+  penalty: { fr: 'pénalité', ar: 'الغرامة' },
+  bonus: { fr: 'prime', ar: 'المكافأة' },
+  absent: { fr: 'absence', ar: 'الغياب' },
+  'absence reason': { fr: "motif d'absence", ar: 'سبب الغياب' },
+  'backup employee': { fr: 'employé remplaçant', ar: 'الموظف البديل' },
+  'backup employees': { fr: 'employés remplaçants', ar: 'الموظفون البدلاء' },
+  'replaced employee': { fr: 'employé remplacé', ar: 'الموظف المُستبدَل' },
+  tasks: { fr: 'tâches', ar: 'المهام' },
   title: { fr: 'titre', ar: 'العنوان' },
   subtitle: { fr: "texte d'accueil", ar: 'نص الترحيب' },
   colour: { fr: 'couleur', ar: 'اللون' },

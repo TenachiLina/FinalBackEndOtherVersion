@@ -14,6 +14,7 @@ export const SkipAudit = () => SetMetadata(SKIP_AUDIT_KEY, true);
 const ACTIONS: Record<string, string> = {
   'POST /auth/login': 'auth.login',
   'POST /auth/change-password': 'auth.changePassword',
+  'PATCH /auth/me': 'auth.updateProfile',
   'POST /auth/logout': 'auth.logout',
   'POST /auth/logout-others': 'auth.logoutOthers',
   'DELETE /auth/sessions/:id': 'session.revoke',
@@ -31,6 +32,12 @@ const ACTIONS: Record<string, string> = {
   'POST /employees': 'employee.create',
   'PUT /employees/:id': 'employee.update',
   'DELETE /employees/:id': 'employee.delete',
+  'PATCH /employees/:id/archive': 'employee.archive',
+  'PATCH /employees/:id/restore': 'employee.restore',
+  'PATCH /tasks/:id/archive': 'task.archive',
+  'PATCH /tasks/:id/restore': 'task.restore',
+  'PATCH /users/:id/archive': 'user.archive',
+  'PATCH /users/:id/restore': 'user.restore',
 
   'POST /shifts': 'shift.create',
   'PUT /shifts/:id': 'shift.update',
@@ -64,6 +71,19 @@ const ACTIONS: Record<string, string> = {
 
   'POST /bonuses': 'bonus.create',
   'DELETE /bonuses/:id': 'bonus.delete',
+
+  'POST /packs': 'pack.create',
+  'PATCH /packs/:id': 'pack.update',
+  'DELETE /packs/:id': 'pack.delete',
+  'PUT /companies/:id/subscription': 'subscription.set',
+  'POST /companies/:id/subscription/payments': 'subscription.payment',
+  'DELETE /companies/:id/subscription': 'subscription.clear',
+
+  'POST /payroll/closings/:month/close': 'payroll.closeMonth',
+  'POST /payroll/closings/:month/reopen': 'payroll.reopenMonth',
+
+  'POST /me/corrections': 'correction.report',
+  'PATCH /corrections/:id': 'correction.handle',
 };
 
 export function actionFor(method: string, route: string, body: any): string {

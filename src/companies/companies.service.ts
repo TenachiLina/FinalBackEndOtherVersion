@@ -15,8 +15,11 @@ import {
   Feature,
   FEATURES,
 } from './company.schema';
+import { cleanPages } from './pages';
 
 export interface CompanyInput {
+  // Pages switched off inside the company's features (see pages.ts)
+  disabledPages?: unknown;
   name?: string;
   active?: boolean;
   features?: Feature[];
@@ -123,6 +126,11 @@ export class CompaniesService {
       company.name = name;
     }
     if (input.active !== undefined) company.active = Boolean(input.active);
+    if (input.disabledPages !== undefined) {
+      const pages = cleanPages(input.disabledPages);
+      if (!pages) throw new BadRequestException('Unknown page');
+      company.disabledPages = pages;
+    }
     if (input.features !== undefined) {
       if (
         !Array.isArray(input.features) ||
@@ -159,11 +167,19 @@ export class CompaniesService {
       if (!Array.isArray(input.devices)) {
         throw new BadRequestException('Devices must be a list');
       }
+      // Saving the list must not forget when each machine was last heard from
+      const seen = new Map(
+        (company.devices ?? []).map((d) => [d.serial, d.lastSeenAt]),
+      );
       const devices = input.devices
-        .map((d) => ({
-          serial: String(d?.serial ?? '').trim(),
-          name: d?.name ? String(d.name).trim() : undefined,
-        }))
+        .map((d) => {
+          const serial = String(d?.serial ?? '').trim();
+          return {
+            serial,
+            name: d?.name ? String(d.name).trim() : undefined,
+            ...(seen.get(serial) ? { lastSeenAt: seen.get(serial) } : {}),
+          };
+        })
         .filter((d) => d.serial);
       if (new Set(devices.map((d) => d.serial)).size !== devices.length) {
         throw new BadRequestException('Each device serial can be listed once');
@@ -251,7 +267,20 @@ export class CompaniesService {
       }
       return value || undefined;
     };
+    // Empty means "never by itself"; otherwise whole days, 0 = as soon as the month ends
+    const rawDelay: unknown = s.monthCloseDelayDays;
+    let monthCloseDelayDays: number | null = null;
+    if (rawDelay !== null && rawDelay !== undefined && rawDelay !== '') {
+      const days = Number(rawDelay);
+      if (!Number.isInteger(days) || days < 0 || days > 365) {
+        throw new BadRequestException(
+          'Days before a month closes must be a whole number between 0 and 365',
+        );
+      }
+      monthCloseDelayDays = days;
+    }
     return {
+      monthCloseDelayDays,
       payslipActivity: text(s.payslipActivity, 'Activity', 120),
       payslipAddress: text(s.payslipAddress, 'Address', 200),
       payslipContributorNumber: text(
@@ -275,6 +304,29 @@ export class CompaniesService {
         true,
       ),
     };
+  }
+
+  // When each machine's "last heard from" was last written, to write it at most once a minute
+  private deviceTouched = new Map<string, number>();
+
+  /** Notes that a clocking machine just talked to the server. */
+  async touchDevice(serial: string, now = new Date()) {
+    const last = this.deviceTouched.get(serial) ?? 0;
+    if (now.getTime() - last < 60_000) return;
+    this.deviceTouched.set(serial, now.getTime());
+    const result = await this.companyModel
+      .findOneAndUpdate(
+        { 'devices.serial': serial },
+        { $set: { 'devices.$.lastSeenAt': now } },
+      )
+      .select('_id')
+      .exec();
+    if (result) this.cache.delete(String(result._id));
+  }
+
+  /** Saves a company changed elsewhere (its subscription), and drops it from the cache. */
+  persist(company: CompanyDocument) {
+    return this.save(company);
   }
 
   private async save(company: CompanyDocument) {
