@@ -3,6 +3,10 @@ import { InjectModel } from '@nestjs/mongoose';
 import { createHash } from 'node:crypto';
 import { Model } from 'mongoose';
 import {
+  WorktimeSyncService,
+  type PunchChange,
+} from '../worktime-sync/worktime-sync.service';
+import {
   ZktecoAttendanceEvent,
   ZktecoAttendanceEventDocument,
 } from './schemas/zkteco-attendance-event.schema';
@@ -24,6 +28,7 @@ export class ZktecoService {
      private readonly eventModel: Model<ZktecoAttendanceEventDocument>,
      @InjectModel(RawAttendanceLog.name)
      private readonly rawModel: Model<RawAttendanceLogDocument>,
+     private readonly worktimeSync: WorktimeSyncService,
   ) {}
 
   /**
@@ -46,6 +51,7 @@ export class ZktecoService {
       duplicates: 0,
       rejected: 0,
     };
+    const newPunches: PunchChange[] = [];
 
     for (const line of lines) {
       const columns = line.split('\t');
@@ -109,7 +115,7 @@ export class ZktecoService {
         }
 
         const deviceLogId = `${employeePin}-${eventTime.getTime()}`;
-        await this.rawModel.updateOne(
+        const rawWrite = await this.rawModel.updateOne(
           {
             $or: [
               { deviceLogId },
@@ -126,6 +132,9 @@ export class ZktecoService {
           },
           { upsert: true },
         );
+        if (rawWrite.upsertedCount > 0) {
+          newPunches.push({ deviceUserId: employeePin, added: eventTime });
+        }
       } catch (error: unknown) {
         if (
           typeof error === 'object' &&
@@ -139,6 +148,9 @@ export class ZktecoService {
         throw error;
       }
     }
+
+    // The worked time follows the punches, without anyone opening a page
+    await this.worktimeSync.punchesChanged(newPunches);
 
     this.logger.log(
       `ADMS ${serial}: inserted=${result.inserted}, duplicates=${result.duplicates}, rejected=${result.rejected}`,

@@ -126,6 +126,7 @@ payroll. Write down the date and how long it took.
 | A forgotten password | The company's admin: Users → Reset password. An admin's own: another admin, or the super admin inside the company |
 | A month to correct after closing | Monthly Payroll → Reopen month (admins), correct, close it again |
 | An employee who left | Employees → Archive (keeps their history and pay) |
+| Worked hours that disagree with the machine punches | `npm run build`, then `npm run repair:worktime -- --from=YYYY-MM-DD --to=YYYY-MM-DD` lists them (changes nothing); check the list, then add `--apply` |
 | "Who changed this?" | Activity log, filtered by date or person |
 
 ## 6. Clocking machines (ZKTeco)
