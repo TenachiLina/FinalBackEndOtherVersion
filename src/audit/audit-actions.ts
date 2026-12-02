@@ -81,6 +81,7 @@ const ACTIONS: Record<string, string> = {
 
   'POST /payroll/closings/:month/close': 'payroll.closeMonth',
   'POST /payroll/adjustments': 'payroll.adjustNet',
+  'POST /payroll/payments': 'payroll.markPaid',
   'POST /payroll/closings/:month/reopen': 'payroll.reopenMonth',
 
   'POST /me/corrections': 'correction.report',

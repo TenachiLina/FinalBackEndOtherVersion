@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
 import {
   CurrentUser,
   RequireFeature,
@@ -40,6 +49,20 @@ export class PayrollController {
     @Query('empId') empId: unknown,
   ) {
     const period = this.payroll.period(start, end);
+    // Whether each salary was given is added, closed month or not
+    return this.payroll.withPayments(
+      await this.payOf(user, req, period, empId),
+      period,
+    );
+  }
+
+  /** The period's pay: frozen when it is a closed month, live otherwise. */
+  private async payOf(
+    user: AuthUser,
+    req: CompanyRequest,
+    period: { start: string; end: string },
+    empId: unknown,
+  ) {
     const frozen = await this.closing.frozenPeriod(user, period, empId);
     if (frozen) return frozen;
     return {
@@ -51,6 +74,53 @@ export class PayrollController {
       )),
       closed: false,
     };
+  }
+
+  /**
+   * GET /payroll/payments?start=&end=&empId=12
+   * Every time the employee's salary for the period was marked as given (or
+   * not), newest first: who, when, which day and amount.
+   */
+  @Get('payments')
+  payments(
+    @CurrentUser() user: AuthUser,
+    @Query('start') start: unknown,
+    @Query('end') end: unknown,
+    @Query('empId') empId: unknown,
+  ) {
+    return this.payroll.payments(user, this.payroll.period(start, end), empId);
+  }
+
+  /**
+   * POST /payroll/payments { start, end, empId, paidOn }
+   * The salary was given on paidOn ("YYYY-MM-DD"); paidOn null: not given.
+   * Kept with the earlier marks. Allowed in a closed month: paying comes
+   * after closing.
+   */
+  @Post('payments')
+  async markPaid(
+    @CurrentUser() user: AuthUser,
+    @Req() req: CompanyRequest,
+    @Body()
+    body: { start?: unknown; end?: unknown; empId?: unknown; paidOn?: unknown },
+  ) {
+    const period = this.payroll.period(body?.start, body?.end);
+    const empId = Number(body?.empId);
+    if (!Number.isInteger(empId) || empId < 1) {
+      throw new BadRequestException('empId must be an employee number');
+    }
+    await this.payroll.assertEmployee(user, empId);
+    // The amount handed over is the period's net to pay, as the page shows it
+    const { rows } = await this.payOf(user, req, period, empId);
+    const row = rows[0] as { net?: number; netToPay?: number } | undefined;
+    const amount = Number(row?.netToPay ?? row?.net ?? 0);
+    return this.payroll.markPaid(
+      user,
+      period,
+      empId,
+      body?.paidOn ?? null,
+      amount,
+    );
   }
 
   /**

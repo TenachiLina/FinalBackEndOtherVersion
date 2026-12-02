@@ -13,6 +13,7 @@ import { Worktime, WorktimeDocument } from '../worktime/worktime.shema';
 import { Advance, AdvanceDocument } from '../advances/advance.schema';
 import { Bonus } from '../bonuses/bonus.schema';
 import { PayAdjustment, PayAdjustmentDocument } from './pay-adjustment.schema';
+import { PayPayment, PayPaymentDocument } from './pay-payment.schema';
 import {
   exactPayLine,
   round2,
@@ -81,6 +82,38 @@ const toView = (a: {
   at: a.createdAt ? new Date(a.createdAt).toISOString() : null,
 });
 
+/** Whether a salary was given, as the pages show it. */
+export interface PaymentView {
+  id: string;
+  /** The day it was given ("YYYY-MM-DD"), or null: marked as not paid */
+  paidOn: string | null;
+  /** The net to pay when it was marked */
+  amount: number;
+  by: string | null;
+  at: string | null;
+}
+
+const paymentView = (p: {
+  _id?: unknown;
+  paidOn?: string | null;
+  amount?: number;
+  by?: { name?: string } | null;
+  createdAt?: Date | string;
+}): PaymentView => ({
+  id: String(p._id),
+  paidOn: p.paidOn ?? null,
+  amount: Number(p.amount ?? 0),
+  by: p.by?.name ?? null,
+  at: p.createdAt ? new Date(p.createdAt).toISOString() : null,
+});
+
+/** A real "YYYY-MM-DD" day. */
+const isDay = (v: unknown): v is string =>
+  typeof v === 'string' &&
+  ISO_DATE.test(v) &&
+  !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) &&
+  new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
+
 type CompanyLike = { settings?: Partial<PayrollSettings> | null } | null;
 
 /**
@@ -102,6 +135,8 @@ export class PayrollService {
     @InjectModel(Bonus.name) private readonly bonusModel: Model<Bonus>,
     @InjectModel(PayAdjustment.name)
     private readonly adjustmentModel: Model<PayAdjustmentDocument>,
+    @InjectModel(PayPayment.name)
+    private readonly paymentModel: Model<PayPaymentDocument>,
     private readonly visibility: ManagerVisibilityService,
   ) {}
 
@@ -361,6 +396,93 @@ export class PayrollService {
       .lean()
       .exec();
     return list.map(toView);
+  }
+
+  /**
+   * Adds to each row whether the salary was given (`payment`, null when
+   * not), and to the totals how many were and for how much. Applied to a
+   * closed month's frozen payroll too: paying comes after closing.
+   */
+  async withPayments<
+    R extends { rows: { empId: number; netToPay?: number; net: number }[] },
+  >(result: R, period: Period) {
+    const marks = await this.paymentModel
+      .find({ start: period.start, end: period.end })
+      .sort({ createdAt: -1, _id: -1 })
+      .lean()
+      .exec();
+    const latest = new Map<number, PaymentView>();
+    for (const m of marks) {
+      if (!latest.has(m.empId)) latest.set(m.empId, paymentView(m));
+    }
+    const rows = result.rows.map((r) => {
+      const mark = latest.get(Number(r.empId));
+      return { ...r, payment: mark && mark.paidOn ? mark : null };
+    });
+    const paid = rows.filter((r) => r.payment);
+    return {
+      ...result,
+      rows,
+      totals: {
+        ...(result as { totals?: object }).totals,
+        paidCount: paid.length,
+        paidAmount: round2(
+          paid.reduce((sum, r) => sum + (r.payment?.amount ?? 0), 0),
+        ),
+      },
+    };
+  }
+
+  /**
+   * Marks the employee's salary for the period as given on `paidOn`
+   * ("YYYY-MM-DD"), or as not given with `paidOn` null. `amount` is the
+   * net to pay at that moment. Saved next to the earlier marks.
+   */
+  async markPaid(
+    user: AuthUser,
+    period: Period,
+    empId: number,
+    paidOn: unknown,
+    amount: number,
+  ) {
+    if (paidOn !== null && !isDay(paidOn)) {
+      throw new BadRequestException('paidOn must be a YYYY-MM-DD date');
+    }
+    const saved = await this.paymentModel.create({
+      empId,
+      start: period.start,
+      end: period.end,
+      paidOn,
+      amount: round2(amount),
+      by: { id: user.id, name: user.name },
+    });
+    return {
+      payment: paymentView(saved.toObject()),
+      history: await this.payments(user, period, empId),
+    };
+  }
+
+  /** 404 for an employee who doesn't exist, 403 for one the user can't see. */
+  async assertEmployee(user: AuthUser, empId: number) {
+    await this.visibility.assertVisible(user, empId);
+    if (!(await this.employeeModel.exists({ empNumber: empId }))) {
+      throw new NotFoundException('Employee not found');
+    }
+  }
+
+  /** Every mark of the employee's salary for the period, newest first. */
+  async payments(user: AuthUser, period: Period, empId: unknown) {
+    const number = Number(empId);
+    if (!Number.isInteger(number) || number < 1) {
+      throw new BadRequestException('empId must be an employee number');
+    }
+    await this.visibility.assertVisible(user, number);
+    const list = await this.paymentModel
+      .find({ empId: number, start: period.start, end: period.end })
+      .sort({ createdAt: -1, _id: -1 })
+      .lean()
+      .exec();
+    return list.map(paymentView);
   }
 
   /** Payslip amounts (fiche de paie) of every employee, for one month. */

@@ -200,6 +200,10 @@ const EXACT: Record<string, Tr> = {
   },
   // employees, attendance, kiosk
   'Employee not found': { fr: 'Employé introuvable', ar: 'الموظف غير موجود' },
+  'paidOn must be a YYYY-MM-DD date': {
+    fr: 'La date de paiement doit être au format AAAA-MM-JJ',
+    ar: 'يجب أن يكون تاريخ الدفع بصيغة YYYY-MM-DD',
+  },
   'amount must be a number': {
     fr: 'Le montant doit être un nombre',
     ar: 'يجب أن يكون المبلغ رقمًا',
