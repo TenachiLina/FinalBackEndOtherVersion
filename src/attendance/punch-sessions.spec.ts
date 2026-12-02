@@ -278,6 +278,29 @@ describe('groupPunchesIntoSessions', () => {
     expect(sessionMinutes(sessions[0])).toBe(8 * 60);
   });
 
+  it('keeps a running shift’s lone clock-in, whatever the punch from the night before', () => {
+    // 00:34 is the clock-out of an unplanned night; 16:30 starts tonight's shift
+    const tonight: PlannedShift = { ...evening, workDate: '2026-10-20' };
+    const now = punchInstant('2026-10-21T00:40');
+    const sessions = groupPunchesIntoSessions(
+      [p('2026-10-20T00:34'), p('2026-10-20T16:30')],
+      [tonight],
+      { now },
+    );
+    expect(sessions).toHaveLength(2);
+    expect(sessions[1]).toMatchObject({ shift: tonight, open: true });
+    expect(sessions[1].clockIn?.timestamp).toBe('2026-10-20T16:30');
+    expect(sessions[1].clockOut).toBeNull();
+    // Over: still two sessions, the punches are a day apart
+    expect(
+      groupPunchesIntoSessions(
+        [p('2026-10-20T00:34'), p('2026-10-20T16:30')],
+        [tonight],
+        { now: LATER },
+      ),
+    ).toHaveLength(2);
+  });
+
   it('leaves a day apart when its planned session is already complete', () => {
     const sessions = groupPunchesIntoSessions(
       [p('2026-10-20T04:00'), p('2026-10-20T08:00'), p('2026-10-20T17:00')],
