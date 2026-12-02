@@ -106,6 +106,28 @@ describe('salary given', () => {
     expect(res.body.rows[0].payment).toMatchObject({ paidOn: '2026-11-05' });
   });
 
+  it('records 0 for an employee outside the frozen payroll of a closed month', async () => {
+    const { company, admin } = await setup();
+    expect((await admin.post('/payroll/closings/2026-10/close')).status).toBe(
+      201,
+    );
+    // Hired after the month closed: not in its frozen payroll
+    await seed.employee(company.id, { empNumber: 2, firstName: 'Sara' });
+    const marked = await admin
+      .post('/payroll/payments')
+      .send({ ...OCTOBER, empId: 2, paidOn: '2026-11-05' });
+    expect(marked.status).toBe(201);
+    expect(marked.body.payment).toMatchObject({ amount: 0 });
+  });
+
+  it('lists the marks of an employee number only', async () => {
+    const { admin } = await setup();
+    const res = await admin.get(
+      `/payroll/payments?start=${OCTOBER.start}&end=${OCTOBER.end}&empId=x`,
+    );
+    expect(res.status).toBe(400);
+  });
+
   it('refuses a bad day and an unknown employee', async () => {
     const { admin } = await setup();
     const send = (body: object) =>

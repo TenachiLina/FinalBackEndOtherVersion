@@ -126,6 +126,14 @@ describe('the net to pay', () => {
     });
   });
 
+  it('lists the changes of an employee number only', async () => {
+    const { admin } = await setup();
+    const res = await admin.get(
+      `/payroll/adjustments?start=${OCTOBER.start}&end=${OCTOBER.end}&empId=0`,
+    );
+    expect(res.status).toBe(400);
+  });
+
   it('refuses a bad amount, an unknown employee and a bad period', async () => {
     const { admin } = await setup();
     const send = (body: object) =>

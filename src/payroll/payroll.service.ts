@@ -62,24 +62,24 @@ export interface AdjustmentView {
   /** The calculated net when the decision was made */
   calculatedNet: number;
   reason: string;
-  by: string | null;
-  at: string | null;
+  by: string;
+  at: string;
 }
 
-const toView = (a: {
-  _id?: unknown;
-  amount?: number | null;
-  calculatedNet?: number;
-  reason?: string;
-  by?: { name?: string } | null;
-  createdAt?: Date | string;
-}): AdjustmentView => ({
+// Saved records always have these (see PayAdjustment and PayPayment)
+type Saved = { _id: unknown; by?: { name?: string }; createdAt?: Date };
+const who = (r: Saved) => (r.by as { name: string }).name;
+const at = (r: Saved) => new Date(r.createdAt as Date).toISOString();
+
+const toView = (
+  a: Saved & { amount: number | null; calculatedNet: number; reason: string },
+): AdjustmentView => ({
   id: String(a._id),
-  amount: a.amount ?? null,
-  calculatedNet: Number(a.calculatedNet ?? 0),
-  reason: a.reason ?? '',
-  by: a.by?.name ?? null,
-  at: a.createdAt ? new Date(a.createdAt).toISOString() : null,
+  amount: a.amount,
+  calculatedNet: a.calculatedNet,
+  reason: a.reason,
+  by: who(a),
+  at: at(a),
 });
 
 /** Whether a salary was given, as the pages show it. */
@@ -89,22 +89,18 @@ export interface PaymentView {
   paidOn: string | null;
   /** The net to pay when it was marked */
   amount: number;
-  by: string | null;
-  at: string | null;
+  by: string;
+  at: string;
 }
 
-const paymentView = (p: {
-  _id?: unknown;
-  paidOn?: string | null;
-  amount?: number;
-  by?: { name?: string } | null;
-  createdAt?: Date | string;
-}): PaymentView => ({
+const paymentView = (
+  p: Saved & { paidOn: string | null; amount: number },
+): PaymentView => ({
   id: String(p._id),
-  paidOn: p.paidOn ?? null,
-  amount: Number(p.amount ?? 0),
-  by: p.by?.name ?? null,
-  at: p.createdAt ? new Date(p.createdAt).toISOString() : null,
+  paidOn: p.paidOn,
+  amount: p.amount,
+  by: who(p),
+  at: at(p),
 });
 
 /** A real "YYYY-MM-DD" day. */
@@ -367,7 +363,8 @@ export class PayrollService {
     }
 
     const { rows } = await this.forPeriod(user, company, period, empId);
-    const calculatedNet = rows[0]?.net ?? 0;
+    // empId gives that employee's line, even with nothing in the period
+    const calculatedNet = rows[0].net;
     const saved = await this.adjustmentModel.create({
       empId,
       start: period.start,
@@ -427,7 +424,7 @@ export class PayrollService {
         ...(result as { totals?: object }).totals,
         paidCount: paid.length,
         paidAmount: round2(
-          paid.reduce((sum, r) => sum + (r.payment?.amount ?? 0), 0),
+          paid.reduce((sum, r) => sum + (r.payment as PaymentView).amount, 0),
         ),
       },
     };

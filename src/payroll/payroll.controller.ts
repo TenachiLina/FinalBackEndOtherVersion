@@ -20,6 +20,9 @@ import { PayrollService } from './payroll.service';
 
 type CompanyRequest = { company?: { settings?: any } | null };
 
+/** The request's company, or null. */
+const companyOf = (req: CompanyRequest) => req.company ?? null;
+
 /**
  * Pay, calculated by the server (see payroll.calc.ts). The reporting pages
  * show these numbers as they are and calculate nothing themselves.
@@ -66,12 +69,7 @@ export class PayrollController {
     const frozen = await this.closing.frozenPeriod(user, period, empId);
     if (frozen) return frozen;
     return {
-      ...(await this.payroll.forPeriod(
-        user,
-        req.company ?? null,
-        period,
-        empId,
-      )),
+      ...(await this.payroll.forPeriod(user, companyOf(req), period, empId)),
       closed: false,
     };
   }
@@ -163,7 +161,7 @@ export class PayrollController {
     const period = this.payroll.period(body?.start, body?.end);
     // A closed month's pay is final
     await this.closing.assertOpen(period.start, period.end);
-    return this.payroll.adjustNet(user, req.company ?? null, period, body);
+    return this.payroll.adjustNet(user, companyOf(req), period, body);
   }
 
   /** GET /payroll/payslips?month=YYYY-MM: the amounts of each fiche de paie. */
