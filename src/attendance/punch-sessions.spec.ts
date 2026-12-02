@@ -187,6 +187,40 @@ describe('groupPunchesIntoSessions', () => {
     });
   });
 
+  it('starts a new unplanned session after a night of rest once the clock-outs are all there', () => {
+    // Evening 16:47 -> 22:05, then the next morning 08:34 -> 17:00
+    const punches = [
+      '2026-11-20T16:47',
+      '2026-11-20T22:05',
+      '2026-11-21T08:34',
+      '2026-11-21T17:00',
+    ].map(p);
+    const sessions = groupPunchesIntoSessions(punches, [], { now: LATER });
+    expect(sessions).toHaveLength(2);
+    expect(sessions[0]).toMatchObject({
+      workDate: '2026-11-20',
+      clockIn: punches[0],
+      clockOut: punches[1],
+      missing: null,
+    });
+    expect(sessions[1]).toMatchObject({
+      workDate: '2026-11-21',
+      clockIn: punches[2],
+      clockOut: punches[3],
+      missing: null,
+    });
+  });
+
+  it('keeps a long gap in the same unplanned session while a clock-out is due', () => {
+    const punches = ['2026-10-20T08:00', '2026-10-20T15:30'].map(p);
+    const sessions = groupPunchesIntoSessions(punches, [], { now: LATER });
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({
+      clockIn: punches[0],
+      clockOut: punches[1],
+    });
+  });
+
   it('starts a new unplanned session past the longest span, and keeps a recent one open', () => {
     const punches = Array.from({ length: 5 }, (_, i) =>
       p(`2026-10-20T${String(i * 5).padStart(2, '0')}:00`),
@@ -224,6 +258,33 @@ describe('groupPunchesIntoSessions', () => {
       ['06:00', '10:30'],
       ['13:00', '18:00'],
     ]);
+  });
+
+  it('joins a day split by a planning that does not match the hours worked', () => {
+    // Planned 16:00 -> 02:00, worked 10:00 -> 18:00
+    const sessions = groupPunchesIntoSessions(
+      [p('2026-10-20T10:00'), p('2026-10-20T18:00')],
+      [evening],
+      { now: LATER },
+    );
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({
+      workDate: '2026-10-20',
+      shift: evening,
+      missing: null,
+    });
+    expect(sessions[0].clockIn?.timestamp).toBe('2026-10-20T10:00');
+    expect(sessions[0].clockOut?.timestamp).toBe('2026-10-20T18:00');
+    expect(sessionMinutes(sessions[0])).toBe(8 * 60);
+  });
+
+  it('leaves a day apart when its planned session is already complete', () => {
+    const sessions = groupPunchesIntoSessions(
+      [p('2026-10-20T04:00'), p('2026-10-20T08:00'), p('2026-10-20T17:00')],
+      [day],
+      { now: LATER },
+    );
+    expect(sessions.map((s) => s.punches.length)).toEqual([1, 2]);
   });
 });
 

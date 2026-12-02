@@ -21,6 +21,12 @@ export const EARLY_ARRIVAL_MS = 3 * HOUR;
 export const LATE_DEPARTURE_MS = 4 * HOUR;
 /** Without planning, a longer gap between two punches starts a new session. */
 export const UNPLANNED_GAP_MS = 14 * HOUR;
+/**
+ * Without planning, once every clock-in has its clock-out, a gap this long is
+ * the rest between two work days, not a break: 22:05 out, 08:34 in the next
+ * morning starts a new session.
+ */
+export const UNPLANNED_REST_MS = 6 * HOUR;
 /** Without planning, a session lasts at most this long. */
 export const UNPLANNED_MAX_SPAN_MS = 16 * HOUR;
 /** A punch this soon after the previous one is the same face scanned twice: it is left out. */
@@ -263,6 +269,8 @@ export function groupPunchesIntoSessions<T extends { timestamp: string }>(
     if (
       previous &&
       (item.at - previous.at > UNPLANNED_GAP_MS ||
+        (item.at - previous.at > UNPLANNED_REST_MS &&
+          dropDuplicates(group).kept.length % 2 === 0) ||
         item.at - group[0].at > UNPLANNED_MAX_SPAN_MS)
     ) {
       flush();
@@ -271,9 +279,66 @@ export function groupPunchesIntoSessions<T extends { timestamp: string }>(
   }
   flush();
 
-  return sessions
+  return mergeSplitDays(sessions, offsetMinutes)
     .sort((a, b) => a.sortAt - b.sortAt)
     .map(({ sortAt: _sortAt, ...session }) => session);
+}
+
+/** Every period has both its clock-in and its clock-out. */
+const complete = <T>(s: Pick<PunchSession<T>, 'periods'>) =>
+  s.periods.every((p) => p.clockIn !== null && p.clockOut !== null);
+
+/**
+ * A day split in two by a planning that doesn't match the hours worked:
+ * planned 16:00 -> 02:00, worked 10:00 -> 18:00. The 10:00 punch is too early
+ * for the shift and lands outside it, the 18:00 one lands in it as a lone
+ * clock-in, and the day ends up with a clock-in and no clock-out. When a
+ * day's planned session and its punches outside the planning are each
+ * incomplete but pair up together, they are one session on that shift.
+ */
+function mergeSplitDays<T extends { timestamp: string }>(
+  sessions: (PunchSession<T> & { sortAt: number })[],
+  offsetMinutes: number,
+): (PunchSession<T> & { sortAt: number })[] {
+  const byDay = new Map<string, (PunchSession<T> & { sortAt: number })[]>();
+  for (const s of sessions) {
+    if (!Number.isFinite(s.sortAt)) continue;
+    byDay.set(s.workDate, [...(byDay.get(s.workDate) ?? []), s]);
+  }
+  const replaced = new Set<PunchSession<T>>();
+  const merged: (PunchSession<T> & { sortAt: number })[] = [];
+  for (const day of byDay.values()) {
+    const planned = day.filter((s) => s.shift);
+    const unplanned = day.filter((s) => !s.shift);
+    if (planned.length !== 1 || !unplanned.length) continue;
+    if (day.some((s) => complete(s))) continue;
+    const timed = day
+      .flatMap((s) => s.punches)
+      .map((punch) => ({
+        punch,
+        at: punchInstant(punch.timestamp, offsetMinutes),
+      }))
+      .sort((a, b) => a.at - b.at);
+    if (timed[timed.length - 1].at - timed[0].at > UNPLANNED_MAX_SPAN_MS)
+      continue;
+    const { kept, duplicates } = dropDuplicates(timed);
+    const open = day.some((s) => s.open);
+    const session = buildSession(
+      timed.map((p) => p.punch),
+      kept.map((p) => p.punch),
+      duplicates.map((p) => p.punch),
+      { leadingOut: false, trailingOut: false, open },
+    );
+    if (!complete(session)) continue;
+    day.forEach((s) => replaced.add(s));
+    merged.push({
+      ...session,
+      workDate: planned[0].workDate,
+      shift: planned[0].shift,
+      sortAt: timed[0].at,
+    });
+  }
+  return [...sessions.filter((s) => !replaced.has(s)), ...merged];
 }
 
 /** Leaves out a punch made less than DUPLICATE_PUNCH_MS after the previous one kept. */
