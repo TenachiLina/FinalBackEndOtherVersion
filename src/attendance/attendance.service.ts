@@ -78,7 +78,7 @@ export class AttendanceService {
     return /^[+-]\d{2}:\d{2}$/.test(offset) ? offset : '+01:00';
   }
 
- async updateDeviceLog(id: string, timestamp: string) {
+ async updateDeviceLog(id: string, timestamp: string, punchType?: unknown) {
   if (!Types.ObjectId.isValid(id)) {
     throw new BadRequestException('Invalid attendance log ID');
   }
@@ -89,12 +89,20 @@ export class AttendanceService {
     throw new BadRequestException('Invalid timestamp');
   }
 
+  const type = readPunchType(punchType);
+
   const before = await this.rawLogModel.findById(id).lean().exec();
 
   const updatedLog = await this.rawLogModel
     .findByIdAndUpdate(
       id,
-      { $set: { timestamp: date } },
+      {
+        $set: {
+          timestamp: date,
+          // Left as it was when the request doesn't say
+          ...(type !== undefined ? { punchType: type } : {}),
+        },
+      },
       { new: true, runValidators: true },
     )
     .exec();
@@ -108,6 +116,7 @@ export class AttendanceService {
       deviceUserId: updatedLog.deviceUserId,
       added: updatedLog.timestamp,
       removed: before?.timestamp,
+      removedType: before?.punchType ?? null,
     },
   ]);
 
@@ -203,6 +212,7 @@ export class AttendanceService {
   deviceUserId: string;
   timestamp: string;
   processed?: boolean;
+  punchType?: unknown;
 }, { syncWorktime = true }: { syncWorktime?: boolean } = {}) {
   const deviceUserId = String(data.deviceUserId ?? "")
     .replace(/[\u0000-\u001F\u007F]/g, "")
@@ -233,6 +243,7 @@ export class AttendanceService {
     timestamp,
     deviceLogId,
     processed: data.processed ?? false,
+    punchType: readPunchType(data.punchType) ?? null,
   });
 
   this.logger.log(
@@ -404,6 +415,7 @@ export class AttendanceService {
       {
         deviceUserId: deletedLog.deviceUserId,
         removed: deletedLog.timestamp,
+        removedType: deletedLog.punchType ?? null,
       },
     ]);
 
@@ -418,4 +430,15 @@ export class AttendanceService {
     };
   }
 
+}
+
+/**
+ * "in" or "out" as sent; null clears it; undefined when not sent. Anything
+ * else is refused.
+ */
+function readPunchType(value: unknown): 'in' | 'out' | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  if (value === 'in' || value === 'out') return value;
+  throw new BadRequestException('punchType must be "in" or "out"');
 }

@@ -220,6 +220,10 @@ const EXACT: Record<string, Tr> = {
     fr: 'Date et heure invalides',
     ar: 'التاريخ والوقت غير صالحين',
   },
+  'punchType must be "in" or "out"': {
+    fr: 'Le pointage doit être une arrivée ou un départ',
+    ar: 'يجب أن يكون التسجيل دخولًا أو خروجًا',
+  },
   'Shift not found': { fr: 'Créneau introuvable', ar: 'الفترة غير موجودة' },
   'Task not found': { fr: 'Poste introuvable', ar: 'المنصب غير موجود' },
   'Bonus not found': { fr: 'Prime introuvable', ar: 'المكافأة غير موجودة' },

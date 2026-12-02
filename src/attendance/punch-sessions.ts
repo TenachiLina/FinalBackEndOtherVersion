@@ -41,6 +41,20 @@ export const NEAR_END_MS = 2 * HOUR;
 /** Algeria: UTC+1 all year. */
 export const ALGIERS_OFFSET_MINUTES = 60;
 
+/**
+ * What a punch is, when someone said so: a manager adding or editing it on
+ * Clock-in History, or the kiosk's "clock in" / "clock out" buttons. The
+ * machine says nothing (null), and only then is it worked out from the
+ * order of the punches and the planning.
+ */
+export type PunchType = 'in' | 'out';
+
+/** The punch's own type, or null when nobody said. */
+export function punchTypeOf(punch: unknown): PunchType | null {
+  const type = (punch as { punchType?: unknown } | null)?.punchType;
+  return type === 'in' || type === 'out' ? type : null;
+}
+
 /** A shift an employee is planned on. Times are "HH:MM" (or "HH:MM:SS"). */
 export interface PlannedShift {
   /** The planning date (YYYY-MM-DD): the work day the shift belongs to. */
@@ -221,9 +235,13 @@ export function groupPunchesIntoSessions<T extends { timestamp: string }>(
     if (!w.punches.length) continue;
     const open = now <= w.end + LATE_DEPARTURE_MS;
     const { kept, duplicates } = dropDuplicates(w.punches);
+    // A punch someone said is a clock-in or a clock-out is never guessed
+    const typed = kept.some((p) => punchTypeOf(p.punch));
     let leadingOut = false;
     let trailingOut = false;
-    if (kept.length === 1) {
+    if (typed) {
+      // Paired by their own types (see pairUp)
+    } else if (kept.length === 1) {
       const at = kept[0].at;
       const running = now < w.end;
       leadingOut = !running && Math.abs(at - w.end) < Math.abs(at - w.start);
@@ -266,12 +284,15 @@ export function groupPunchesIntoSessions<T extends { timestamp: string }>(
   };
   for (const item of unplanned) {
     const previous = group[group.length - 1];
+    const gap = previous ? item.at - previous.at : 0;
+    // A punch said to be a clock-out closes the session before it
+    const closes = punchTypeOf(item.punch) === 'out' && endsOpen(group);
     if (
       previous &&
-      (item.at - previous.at > UNPLANNED_GAP_MS ||
-        (item.at - previous.at > UNPLANNED_REST_MS &&
-          dropDuplicates(group).kept.length % 2 === 0) ||
-        item.at - group[0].at > UNPLANNED_MAX_SPAN_MS)
+      (item.at - group[0].at > UNPLANNED_MAX_SPAN_MS ||
+        (!closes &&
+          (gap > UNPLANNED_GAP_MS ||
+            (gap > UNPLANNED_REST_MS && !endsOpen(group)))))
     ) {
       flush();
     }
@@ -348,18 +369,61 @@ function mergeSplitDays<T extends { timestamp: string }>(
   return [...sessions.filter((s) => !replaced.has(s)), ...merged];
 }
 
-/** Leaves out a punch made less than DUPLICATE_PUNCH_MS after the previous one kept. */
-function dropDuplicates<P extends { at: number }>(
+/**
+ * Leaves out a punch made less than DUPLICATE_PUNCH_MS after the previous one
+ * kept. A punch someone typed as a clock-in or clock-out is always kept.
+ */
+function dropDuplicates<P extends { at: number; punch?: unknown }>(
   punches: P[],
 ): { kept: P[]; duplicates: P[] } {
   const kept: P[] = [];
   const duplicates: P[] = [];
   for (const p of punches) {
     const previous = kept[kept.length - 1];
-    if (previous && p.at - previous.at < DUPLICATE_PUNCH_MS) duplicates.push(p);
+    if (
+      previous &&
+      p.at - previous.at < DUPLICATE_PUNCH_MS &&
+      !punchTypeOf(p.punch)
+    )
+      duplicates.push(p);
     else kept.push(p);
   }
   return { kept, duplicates };
+}
+
+/** The group's last period has its clock-in and no clock-out yet. */
+function endsOpen<P extends { at: number; punch: unknown }>(group: P[]) {
+  if (!group.length) return false;
+  const periods = pairUp(
+    dropDuplicates(group).kept.map((p) => p.punch),
+    false,
+  );
+  const last = periods[periods.length - 1];
+  return last.clockIn !== null && last.clockOut === null;
+}
+
+/**
+ * in/out pairs, oldest first. A punch typed "in" always starts a period and
+ * one typed "out" always ends one (with its clock-in missing when there is
+ * none to end); the others alternate in, out, in… from the first, which is a
+ * clock-out when `leadingOut`.
+ */
+function pairUp<T>(punches: T[], leadingOut: boolean): SessionPeriod<T>[] {
+  const periods: SessionPeriod<T>[] = [];
+  let open: T | null = null;
+  punches.forEach((p, i) => {
+    const role =
+      punchTypeOf(p) ?? (i === 0 && leadingOut ? 'out' : open ? 'out' : 'in');
+    if (role === 'in') {
+      if (open) periods.push({ clockIn: open, clockOut: null });
+      open = p;
+    } else {
+      periods.push({ clockIn: open, clockOut: p });
+      open = null;
+    }
+  });
+  if (open) periods.push({ clockIn: open, clockOut: null });
+  return periods;
 }
 
 /**
@@ -384,15 +448,7 @@ function buildSession<T>(
     extra.push(kept[kept.length - 2]);
     paired = [...kept.slice(0, -2), kept[kept.length - 1]];
   }
-  const periods: SessionPeriod<T>[] = [];
-  let i = 0;
-  if (leadingOut) {
-    periods.push({ clockIn: null, clockOut: paired[0] });
-    i = 1;
-  }
-  for (; i < paired.length; i += 2) {
-    periods.push({ clockIn: paired[i], clockOut: paired[i + 1] ?? null });
-  }
+  const periods = pairUp(paired, leadingOut);
   const first = periods[0];
   const last = periods[periods.length - 1];
   const missing =

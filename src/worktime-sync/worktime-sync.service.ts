@@ -30,6 +30,8 @@ export interface PunchChange {
   deviceUserId: string;
   added?: Date;
   removed?: Date;
+  /** The removed punch's type, so a change of type alone is seen */
+  removedType?: 'in' | 'out' | null;
 }
 
 /** A saved record that disagrees with the punches. */
@@ -112,9 +114,12 @@ export class WorktimeSyncService {
     if (!(await this.employeeModel.exists({ empNumber }))) return;
 
     const added = changes.flatMap((c) => (c.added ? [c.added.getTime()] : []));
-    const removed = changes.flatMap((c) =>
-      c.removed ? [c.removed.getTime()] : [],
+    const removedPunches = changes.flatMap((c) =>
+      c.removed
+        ? [{ at: c.removed.getTime(), punchType: c.removedType ?? null }]
+        : [],
     );
+    const removed = removedPunches.map((p) => p.at);
     if (!added.length && !removed.length) return;
 
     const offset = await this.offsetMinutes();
@@ -130,7 +135,10 @@ export class WorktimeSyncService {
       if (i >= 0) previous.splice(i, 1);
     }
     previous.push(
-      ...removed.map((at) => ({ timestamp: new Date(at).toISOString() })),
+      ...removedPunches.map(({ at, punchType }) => ({
+        timestamp: new Date(at).toISOString(),
+        punchType,
+      })),
     );
 
     const planned = (await this.planned(range)).get(String(empNumber)) ?? [];
@@ -320,7 +328,7 @@ export class WorktimeSyncService {
         },
         ...(deviceUserId ? { deviceUserId } : {}),
       })
-      .select('deviceUserId timestamp')
+      .select('deviceUserId timestamp punchType')
       .sort({ timestamp: 1 })
       .lean()
       .exec();
@@ -329,7 +337,10 @@ export class WorktimeSyncService {
       const key = cleanId(log.deviceUserId);
       byEmployee.set(key, [
         ...(byEmployee.get(key) ?? []),
-        { timestamp: log.timestamp.toISOString() },
+        {
+          timestamp: log.timestamp.toISOString(),
+          punchType: log.punchType ?? null,
+        },
       ]);
     }
     return byEmployee;

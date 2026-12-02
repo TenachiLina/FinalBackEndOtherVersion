@@ -11,6 +11,10 @@ export class RawAttendanceLog {
   @Prop({ required: true }) timestamp!: Date;
   @Prop({ required: true }) deviceLogId!: string; // unique per company, see index below
   @Prop({ default: false }) processed!: boolean;
+  // "in" or "out" when a manager said so on Clock-in History; null for the
+  // machine's punches, whose type is worked out (see punch-sessions.ts)
+  @Prop({ type: String, enum: ['in', 'out', null], default: null })
+  punchType?: 'in' | 'out' | null;
 }
 
 export const RawAttendanceLogSchema = SchemaFactory.createForClass(RawAttendanceLog);

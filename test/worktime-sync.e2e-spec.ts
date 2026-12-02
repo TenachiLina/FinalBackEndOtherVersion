@@ -169,6 +169,38 @@ describe('punches a manager adds, edits or deletes', () => {
     const [left] = await records();
     expect([left.clockIn, left.clockOut]).toEqual([null, null]);
   });
+
+  it('keep the clock-in or clock-out the manager chose, without guessing', async () => {
+    const { admin, pin, records, punches } = await setup();
+    // Alone and close to the 16:00 start, an untyped 17:00 would be a clock-in
+    const added = await admin.post('/attendance/device-logs').send({
+      deviceUserId: pin,
+      timestamp: '2026-03-08T17:00:00+01:00',
+      punchType: 'out',
+    });
+    expect(added.status).toBe(201);
+    const [saved] = (await punches()) as any[];
+    expect(saved.punchType).toBe('out');
+    expect(await records()).toMatchObject([
+      { date: '2026-03-08', clockOut: '17:00' },
+    ]);
+    expect((await records())[0].clockIn).toBeNull();
+
+    // Changed to a clock-in on the page
+    const edit = await admin
+      .patch(`/attendance/device-logs/${saved._id}`)
+      .send({ timestamp: '2026-03-08T17:00:00+01:00', punchType: 'in' });
+    expect(edit.status).toBe(200);
+    expect(await records()).toMatchObject([{ clockIn: '17:00' }]);
+    expect((await records())[0].clockOut).toBeNull();
+
+    const wrong = await admin.post('/attendance/device-logs').send({
+      deviceUserId: pin,
+      timestamp: '2026-03-08T18:00:00+01:00',
+      punchType: 'sideways',
+    });
+    expect(wrong.body).toMatchObject({ status: 'error' });
+  });
 });
 
 describe('repairing old records', () => {

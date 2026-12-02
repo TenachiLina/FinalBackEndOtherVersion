@@ -383,3 +383,74 @@ describe('plannedShiftsByEmployee', () => {
     expect(plannedShiftsByEmployee(null).size).toBe(0);
   });
 });
+
+describe('punches typed by a manager', () => {
+  const typed = (timestamp: string, punchType: 'in' | 'out') => ({
+    timestamp,
+    punchType,
+  });
+
+  it('keeps a lone clock-out typed by the manager, even while the shift runs', () => {
+    const sessions = groupPunchesIntoSessions(
+      [typed('2026-10-20T09:00', 'out')],
+      [day],
+      { now: punchInstant('2026-10-20T10:00') },
+    );
+    expect(sessions[0].clockIn).toBeNull();
+    expect(sessions[0].clockOut?.timestamp).toBe('2026-10-20T09:00');
+  });
+
+  it('keeps a lone clock-in typed by the manager, even after the shift', () => {
+    // Untyped, 16:50 on an 08:00 -> 17:00 shift would be read as the clock-out
+    const sessions = groupPunchesIntoSessions(
+      [typed('2026-10-20T16:50', 'in')],
+      [day],
+      { now: LATER },
+    );
+    expect(sessions[0]).toMatchObject({ missing: 'clockOut' });
+    expect(sessions[0].clockIn?.timestamp).toBe('2026-10-20T16:50');
+  });
+
+  it('pairs by type, not by order: two clock-ins leave the first without its clock-out', () => {
+    const sessions = groupPunchesIntoSessions(
+      [
+        typed('2026-10-20T08:00', 'in'),
+        typed('2026-10-20T12:00', 'in'),
+        p('2026-10-20T17:00'),
+      ],
+      [day],
+      { now: LATER },
+    );
+    expect(
+      sessions[0].periods.map((x) => [
+        x.clockIn?.timestamp.slice(11) ?? null,
+        x.clockOut?.timestamp.slice(11) ?? null,
+      ]),
+    ).toEqual([
+      ['08:00', null],
+      ['12:00', '17:00'],
+    ]);
+    expect(sessions[0].extra).toEqual([]);
+  });
+
+  it('never leaves out a typed punch as a double scan', () => {
+    const sessions = groupPunchesIntoSessions(
+      [p('2026-10-20T08:00'), typed('2026-10-20T08:02', 'out')],
+      [],
+      { now: LATER },
+    );
+    expect(sessions[0].extra).toEqual([]);
+    expect(sessions[0].clockOut?.timestamp).toBe('2026-10-20T08:02');
+  });
+
+  it('without planning, a typed clock-out closes the open session, whatever the gap', () => {
+    const sessions = groupPunchesIntoSessions(
+      [p('2026-10-20T16:00'), typed('2026-10-21T07:30', 'out')],
+      [],
+      { now: LATER },
+    );
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({ missing: null });
+    expect(sessionMinutes(sessions[0])).toBe(15 * 60 + 30);
+  });
+});

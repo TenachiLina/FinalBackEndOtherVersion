@@ -57,6 +57,8 @@ export class AttendanceController {
       deviceUserId: string;
       timestamp: string;
       processed?: boolean;
+      /** "in" or "out": what the manager says this punch is */
+      punchType?: 'in' | 'out' | null;
     },
   ) {
     try {
@@ -82,11 +84,12 @@ export class AttendanceController {
  @Patch('device-logs/:id')
 async updateDeviceLog(
   @Param('id') id: string,
-  @Body() body: { timestamp: string },
+  @Body() body: { timestamp: string; punchType?: 'in' | 'out' | null },
 ) {
   return this.attendanceService.updateDeviceLog(
     id,
     body.timestamp,
+    body.punchType,
   );
 }
 

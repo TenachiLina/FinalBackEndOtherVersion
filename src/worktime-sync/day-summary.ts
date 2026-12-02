@@ -11,6 +11,8 @@ import {
 
 export interface Punch {
   timestamp: string;
+  /** "in" or "out" when a manager said so (see punch-sessions.ts) */
+  punchType?: 'in' | 'out' | null;
 }
 
 export interface DaySummary {
