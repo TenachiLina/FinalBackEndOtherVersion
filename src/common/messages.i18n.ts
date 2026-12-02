@@ -200,6 +200,10 @@ const EXACT: Record<string, Tr> = {
   },
   // employees, attendance, kiosk
   'Employee not found': { fr: 'Employé introuvable', ar: 'الموظف غير موجود' },
+  'amount must be a number': {
+    fr: 'Le montant doit être un nombre',
+    ar: 'يجب أن يكون المبلغ رقمًا',
+  },
   'Choose Clock in or Clock out': {
     fr: 'Choisissez Arrivée ou Départ',
     ar: 'اختر الحضور أو الانصراف',

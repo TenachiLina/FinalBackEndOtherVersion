@@ -8,6 +8,7 @@ import { Advance, AdvanceSchema } from '../advances/advance.schema';
 import { Bonus, BonusSchema } from '../bonuses/bonus.schema';
 import { CompaniesModule } from '../companies/companies.module';
 import { MonthClosing, MonthClosingSchema } from './month-closing.schema';
+import { PayAdjustment, PayAdjustmentSchema } from './pay-adjustment.schema';
 import { MonthClosingService } from './month-closing.service';
 import { PayrollController } from './payroll.controller';
 import { PayrollService } from './payroll.service';
@@ -23,6 +24,7 @@ import { PayrollService } from './payroll.service';
       { name: Advance.name, schema: AdvanceSchema },
       { name: Bonus.name, schema: BonusSchema },
       { name: MonthClosing.name, schema: MonthClosingSchema },
+      { name: PayAdjustment.name, schema: PayAdjustmentSchema },
     ]),
   ],
   controllers: [PayrollController],

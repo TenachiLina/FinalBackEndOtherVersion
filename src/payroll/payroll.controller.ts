@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
 import {
   CurrentUser,
   RequireFeature,
@@ -43,15 +43,66 @@ export class PayrollController {
     const frozen = await this.closing.frozenPeriod(user, period, empId);
     if (frozen) return frozen;
     return {
-      ...(await this.payroll.forPeriod(user, req.company ?? null, period, empId)),
+      ...(await this.payroll.forPeriod(
+        user,
+        req.company ?? null,
+        period,
+        empId,
+      )),
       closed: false,
     };
+  }
+
+  /**
+   * GET /payroll/adjustments?start=&end=&empId=12
+   * Every change of the employee's net to pay for the period, newest first:
+   * who, when, the calculated net then, the amount and why.
+   */
+  @Get('adjustments')
+  adjustments(
+    @CurrentUser() user: AuthUser,
+    @Query('start') start: unknown,
+    @Query('end') end: unknown,
+    @Query('empId') empId: unknown,
+  ) {
+    return this.payroll.adjustments(
+      user,
+      this.payroll.period(start, end),
+      empId,
+    );
+  }
+
+  /**
+   * POST /payroll/adjustments { start, end, empId, amount, reason }
+   * The exact net to pay the employee for the period (amount null: back to
+   * the calculated net). Kept with the earlier ones; refused in a closed month.
+   */
+  @Post('adjustments')
+  async adjust(
+    @CurrentUser() user: AuthUser,
+    @Req() req: CompanyRequest,
+    @Body()
+    body: {
+      start?: unknown;
+      end?: unknown;
+      empId?: unknown;
+      amount?: unknown;
+      reason?: unknown;
+    },
+  ) {
+    const period = this.payroll.period(body?.start, body?.end);
+    // A closed month's pay is final
+    await this.closing.assertOpen(period.start, period.end);
+    return this.payroll.adjustNet(user, req.company ?? null, period, body);
   }
 
   /** GET /payroll/payslips?month=YYYY-MM: the amounts of each fiche de paie. */
   @RequirePage('payslips')
   @Get('payslips')
-  async payslips(@CurrentUser() user: AuthUser, @Query('month') month: unknown) {
+  async payslips(
+    @CurrentUser() user: AuthUser,
+    @Query('month') month: unknown,
+  ) {
     const range = this.payroll.month(month);
     const frozen = await this.closing.frozenPayslips(user, range.month);
     if (frozen) return frozen;

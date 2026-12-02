@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { AuthUser } from '../auth/auth.decorators';
@@ -8,8 +12,10 @@ import { Planning, PlanningDocument } from '../planning/planning.shema';
 import { Worktime, WorktimeDocument } from '../worktime/worktime.shema';
 import { Advance, AdvanceDocument } from '../advances/advance.schema';
 import { Bonus } from '../bonuses/bonus.schema';
+import { PayAdjustment, PayAdjustmentDocument } from './pay-adjustment.schema';
 import {
   exactPayLine,
+  round2,
   payrollSettings,
   roundPayLine,
   payslipAmounts,
@@ -41,7 +47,39 @@ export interface PayrollRow extends PayLine {
   /** The advance to remove when the weekly advance is taken back */
   advanceId: string | null;
   bonusesCount: number;
+  /** What is paid: the manager's amount when set, otherwise `net` */
+  netToPay: number;
+  /** The manager's amount in force, null when the calculated net is paid */
+  adjustment: AdjustmentView | null;
 }
+
+/** A manager's decision on the net to pay, as the pages show it. */
+export interface AdjustmentView {
+  id: string;
+  /** The net to pay, or null: back to the calculated net */
+  amount: number | null;
+  /** The calculated net when the decision was made */
+  calculatedNet: number;
+  reason: string;
+  by: string | null;
+  at: string | null;
+}
+
+const toView = (a: {
+  _id?: unknown;
+  amount?: number | null;
+  calculatedNet?: number;
+  reason?: string;
+  by?: { name?: string } | null;
+  createdAt?: Date | string;
+}): AdjustmentView => ({
+  id: String(a._id),
+  amount: a.amount ?? null,
+  calculatedNet: Number(a.calculatedNet ?? 0),
+  reason: a.reason ?? '',
+  by: a.by?.name ?? null,
+  at: a.createdAt ? new Date(a.createdAt).toISOString() : null,
+});
 
 type CompanyLike = { settings?: Partial<PayrollSettings> | null } | null;
 
@@ -62,6 +100,8 @@ export class PayrollService {
     @InjectModel(Advance.name)
     private readonly advanceModel: Model<AdvanceDocument>,
     @InjectModel(Bonus.name) private readonly bonusModel: Model<Bonus>,
+    @InjectModel(PayAdjustment.name)
+    private readonly adjustmentModel: Model<PayAdjustmentDocument>,
     private readonly visibility: ManagerVisibilityService,
   ) {}
 
@@ -128,7 +168,7 @@ export class PayrollService {
     };
     const byEmp = only === null ? {} : { emp_id: only };
 
-    const [hidden, employees, worktime, advances, bonuses, planning] =
+    const [hidden, employees, worktime, advances, bonuses, planning, adjusted] =
       await Promise.all([
         this.visibility.hiddenFor(user),
         this.employeeModel
@@ -159,7 +199,19 @@ export class PayrollService {
           .select('empId')
           .lean()
           .exec(),
+        // The manager's amounts for this exact period, newest first
+        this.adjustmentModel
+          .find({ ...(only === null ? {} : { empId: only }), ...period })
+          .sort({ createdAt: -1, _id: -1 })
+          .lean()
+          .exec(),
       ]);
+
+    // The latest decision of each employee is the one in force
+    const latest = new Map<number, AdjustmentView>();
+    for (const a of adjusted) {
+      if (!latest.has(a.empId)) latest.set(a.empId, toView(a));
+    }
 
     const group = <T extends { emp_id?: unknown }>(records: T[]) => {
       const map = new Map<number, T[]>();
@@ -171,9 +223,13 @@ export class PayrollService {
       }
       return map;
     };
-    const workByEmp = group(worktime as (WorktimeLike & { emp_id?: unknown })[]);
+    const workByEmp = group(
+      worktime as (WorktimeLike & { emp_id?: unknown })[],
+    );
     const advancesByEmp = group(advances);
-    const bonusesByEmp = group(bonuses as { emp_id?: unknown; amount: number }[]);
+    const bonusesByEmp = group(
+      bonuses as { emp_id?: unknown; amount: number }[],
+    );
     const scheduled = new Set(planning.map((p) => String(p.empId)));
 
     const exact: PayrollRow[] = employees
@@ -211,19 +267,100 @@ export class PayrollService {
           bonusesCount: bonusesOf.length,
         };
       })
-      .filter((r) => only !== null || r.scheduled || r.records > 0);
+      .filter((r) => only !== null || r.scheduled || r.records > 0)
+      .map((r) => {
+        const decision = latest.get(r.empId);
+        // A decision "back to the calculated net" leaves nothing in force
+        const adjustment =
+          decision && decision.amount !== null ? decision : null;
+        return {
+          ...r,
+          netToPay: adjustment ? (adjustment.amount as number) : r.net,
+          adjustment,
+        };
+      });
 
     return {
       start: period.start,
       end: period.end,
       settings,
-      rows: exact.map((r) => ({ ...r, ...roundPayLine(r) })),
+      rows: exact.map((r) => ({
+        ...r,
+        ...roundPayLine(r),
+        netToPay: round2(r.netToPay),
+      })),
       totals: {
         ...payTotals(exact),
+        netToPay: round2(exact.reduce((sum, r) => sum + r.netToPay, 0)),
+        adjustedCount: exact.filter((r) => r.adjustment).length,
         advancesCount: exact.reduce((n, r) => n + r.advancesCount, 0),
         bonusesCount: exact.reduce((n, r) => n + r.bonusesCount, 0),
       },
     };
+  }
+
+  /**
+   * Sets the exact net to pay an employee for a period (`amount`), or goes
+   * back to the calculated net (`amount` null). Saved as a new record next
+   * to the earlier ones, never over them: see PayAdjustment.
+   */
+  async adjustNet(
+    user: AuthUser,
+    company: CompanyLike,
+    period: Period,
+    body: { empId?: unknown; amount?: unknown; reason?: unknown },
+  ) {
+    const empId = Number(body?.empId);
+    if (!Number.isInteger(empId) || empId < 1) {
+      throw new BadRequestException('empId must be an employee number');
+    }
+    const amount =
+      body.amount === null || body.amount === undefined || body.amount === ''
+        ? null
+        : Number(body.amount);
+    if (
+      amount !== null &&
+      (!Number.isFinite(amount) || Math.abs(amount) > 1_000_000_000)
+    ) {
+      throw new BadRequestException('amount must be a number');
+    }
+    const reason =
+      typeof body.reason === 'string' ? body.reason.trim().slice(0, 300) : '';
+    await this.visibility.assertVisible(user, empId);
+    if (!(await this.employeeModel.exists({ empNumber: empId }))) {
+      throw new NotFoundException('Employee not found');
+    }
+
+    const { rows } = await this.forPeriod(user, company, period, empId);
+    const calculatedNet = rows[0]?.net ?? 0;
+    const saved = await this.adjustmentModel.create({
+      empId,
+      start: period.start,
+      end: period.end,
+      amount: amount === null ? null : round2(amount),
+      calculatedNet,
+      reason,
+      by: { id: user.id, name: user.name },
+    });
+    return {
+      adjustment: toView(saved.toObject()),
+      history: await this.adjustments(user, period, empId),
+    };
+  }
+
+  /** Every decision on an employee's net for the period, newest first. */
+  async adjustments(user: AuthUser, period: Period, empId: unknown) {
+    const number = Number(empId);
+    if (!Number.isInteger(number) || number < 1) {
+      throw new BadRequestException('empId must be an employee number');
+    }
+    await this.visibility.assertVisible(user, number);
+    const list = await this.adjustmentModel
+      .find({ empId: number, start: period.start, end: period.end })
+      .sort({ createdAt: -1, _id: -1 })
+      .lean()
+      .exec();
+    return list.map(toView);
   }
 
   /** Payslip amounts (fiche de paie) of every employee, for one month. */

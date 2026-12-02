@@ -80,6 +80,7 @@ const ACTIONS: Record<string, string> = {
   'DELETE /companies/:id/subscription': 'subscription.clear',
 
   'POST /payroll/closings/:month/close': 'payroll.closeMonth',
+  'POST /payroll/adjustments': 'payroll.adjustNet',
   'POST /payroll/closings/:month/reopen': 'payroll.reopenMonth',
 
   'POST /me/corrections': 'correction.report',
