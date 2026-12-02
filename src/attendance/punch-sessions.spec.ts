@@ -454,3 +454,62 @@ describe('punches typed by a manager', () => {
     expect(sessionMinutes(sessions[0])).toBe(15 * 60 + 30);
   });
 });
+
+describe('a manager correcting a night', () => {
+  const night: PlannedShift = {
+    workDate: '2026-11-30',
+    start: '16:00',
+    end: '02:00',
+  };
+  const out = (timestamp: string) => ({ timestamp, punchType: 'out' as const });
+
+  it("counts the manager's clock-out, saved three times, once; the machine's later punch is extra", () => {
+    const punches = [
+      p('2026-11-30T15:59'),
+      out('2026-12-01T00:00'),
+      out('2026-12-01T00:00'),
+      out('2026-12-01T00:00'),
+      p('2026-12-01T00:34'),
+    ];
+    const [session] = groupPunchesIntoSessions(punches, [night], {
+      now: LATER,
+    });
+    expect(session.periods).toHaveLength(1);
+    expect(session.clockIn?.timestamp).toBe('2026-11-30T15:59');
+    expect(session.clockOut?.timestamp).toBe('2026-12-01T00:00');
+    expect(session.missing).toBeNull();
+    expect(session.extra.map((x) => x.timestamp)).toEqual([
+      '2026-12-01T00:00',
+      '2026-12-01T00:00',
+      '2026-12-01T00:34',
+    ]);
+    expect(sessionMinutes(session)).toBe(8 * 60 + 1);
+  });
+
+  it("leaves out a machine clock-in just before the manager's clock-in", () => {
+    const punches = [
+      p('2026-11-30T15:40'),
+      { timestamp: '2026-11-30T16:00', punchType: 'in' as const },
+      p('2026-12-01T00:30'),
+    ];
+    const [session] = groupPunchesIntoSessions(punches, [night], {
+      now: LATER,
+    });
+    expect(session.clockIn?.timestamp).toBe('2026-11-30T16:00');
+    expect(session.clockOut?.timestamp).toBe('2026-12-01T00:30');
+    expect(session.extra.map((x) => x.timestamp)).toEqual(['2026-11-30T15:40']);
+  });
+
+  it('keeps a machine punch far from the typed one as its own period', () => {
+    const punches = [
+      p('2026-11-30T16:00'),
+      out('2026-11-30T20:00'),
+      p('2026-11-30T23:00'),
+    ];
+    const [session] = groupPunchesIntoSessions(punches, [night], {
+      now: LATER,
+    });
+    expect(session.periods).toHaveLength(2);
+    expect(session.extra).toEqual([]);
+  });
+});

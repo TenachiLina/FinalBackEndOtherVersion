@@ -371,7 +371,8 @@ function mergeSplitDays<T extends { timestamp: string }>(
 
 /**
  * Leaves out a punch made less than DUPLICATE_PUNCH_MS after the previous one
- * kept. A punch someone typed as a clock-in or clock-out is always kept.
+ * kept. A punch someone typed as a clock-in or clock-out is kept, unless it
+ * is the same one saved twice (same type, a few minutes apart).
  */
 function dropDuplicates<P extends { at: number; punch?: unknown }>(
   punches: P[],
@@ -383,7 +384,8 @@ function dropDuplicates<P extends { at: number; punch?: unknown }>(
     if (
       previous &&
       p.at - previous.at < DUPLICATE_PUNCH_MS &&
-      !punchTypeOf(p.punch)
+      (!punchTypeOf(p.punch) ||
+        punchTypeOf(p.punch) === punchTypeOf(previous.punch))
     )
       duplicates.push(p);
     else kept.push(p);
@@ -403,8 +405,8 @@ function endsOpen<P extends { at: number; punch: unknown }>(group: P[]) {
 }
 
 /**
- * in/out pairs, oldest first. A punch typed "in" always starts a period and
- * one typed "out" always ends one (with its clock-in missing when there is
+ * in/out pairs, oldest first. A punch typed 'in' always starts a period and
+ * one typed 'out' always ends one (with its clock-in missing when there is
  * none to end); the others alternate in, out, in… from the first, which is a
  * clock-out when `leadingOut`.
  */
@@ -432,7 +434,39 @@ function pairUp<T>(punches: T[], leadingOut: boolean): SessionPeriod<T>[] {
  * `trailingOut`: odd number of punches whose last is the clock-out; the
  * punch before it is an extra one.
  */
-function buildSession<T>(
+/**
+ * A machine punch left alone (a period with no clock-in or no clock-out) within
+ * NEAR_END_MS of a punch a manager typed is the one the manager replaced: it is
+ * left out (see `extra`) instead of making a period of its own. With 15:59,
+ * out 00:00 (typed) and 00:34, the day is 15:59 -> 00:00 and 00:34 is extra.
+ */
+function besideTyped<T extends { timestamp: string }>(
+  periods: SessionPeriod<T>[],
+  extra: T[],
+): SessionPeriod<T>[] {
+  const near = (a: T | null | undefined, b: T) =>
+    !!a &&
+    !!punchTypeOf(a) &&
+    Math.abs(punchInstant(b.timestamp) - punchInstant(a.timestamp)) <=
+      NEAR_END_MS;
+  const kept = periods.filter((p, i) => {
+    const lone = p.clockIn && p.clockOut ? null : (p.clockIn ?? p.clockOut);
+    if (!lone || punchTypeOf(lone)) return true;
+    const before = periods[i - 1]
+      ? (periods[i - 1].clockOut ?? periods[i - 1].clockIn)
+      : null;
+    const after = periods[i + 1]
+      ? (periods[i + 1].clockIn ?? periods[i + 1].clockOut)
+      : null;
+    if (!near(before, lone) && !near(after, lone)) return true;
+    extra.push(lone);
+    return false;
+  });
+  // A typed punch always keeps its own period, so something is always left
+  return kept;
+}
+
+function buildSession<T extends { timestamp: string }>(
   all: T[],
   kept: T[],
   duplicates: T[],
@@ -448,7 +482,7 @@ function buildSession<T>(
     extra.push(kept[kept.length - 2]);
     paired = [...kept.slice(0, -2), kept[kept.length - 1]];
   }
-  const periods = pairUp(paired, leadingOut);
+  const periods = besideTyped(pairUp(paired, leadingOut), extra);
   const first = periods[0];
   const last = periods[periods.length - 1];
   const missing =
