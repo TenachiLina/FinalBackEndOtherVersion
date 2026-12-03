@@ -53,6 +53,8 @@ const MARGIN_DAYS = 3;
 // A punch also fills in this many past days of the employee that have punches
 // but no record (see fillMissing)
 const FILL_BACK_DAYS = 35;
+// ...and every employee's, at most this often per company
+const FILL_EVERY_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const offsetMinutesOf = (utcOffset?: string) => {
@@ -111,6 +113,40 @@ export class WorktimeSyncService {
           err instanceof Error ? err.stack : String(err),
         );
       }
+    }
+    await this.fillEveryoneNowAndThen();
+  }
+
+  /** When each company last filled everyone's missing days (see below). */
+  private readonly lastFill = new Map<string, number>();
+
+  /**
+   * Any punch also fills the missing days of every employee of the company
+   * for the last FILL_BACK_DAYS, at most once every FILL_EVERY_MS: nobody has
+   * to run it, and a day nobody saved (or worked before the employee was
+   * added) reaches payroll by itself. Never throws.
+   */
+  private async fillEveryoneNowAndThen() {
+    const company = currentCompanyId() ?? '';
+    const now = Date.now();
+    if (now - (this.lastFill.get(company) ?? 0) < FILL_EVERY_MS) return;
+    this.lastFill.set(company, now);
+    try {
+      const offset = await this.offsetMinutes();
+      const created = await this.fillMissing(
+        localDate(now - FILL_BACK_DAYS * DAY_MS, offset),
+        localDate(now, offset),
+      );
+      if (created.length) {
+        this.logger.log(
+          `Filled ${created.length} missing day(s) of worked time`,
+        );
+      }
+    } catch (err) {
+      this.logger.error(
+        "Couldn't fill the missing days of worked time",
+        err instanceof Error ? err.stack : String(err),
+      );
     }
   }
 

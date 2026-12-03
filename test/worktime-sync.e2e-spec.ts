@@ -520,6 +520,34 @@ describe('days with punches but no record', () => {
     ]);
   });
 
+  it("are filled for everyone by anyone's punch, without anybody running it", async () => {
+    const { company, machine, records } = await setup();
+    // Another employee worked 3 days ago; nobody saved the day
+    const other = await seed.employee(company.id);
+    const day = new Date(Date.now() - 3 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    await rawPunches(
+      company.id,
+      String(other.empNumber),
+      `${day}T08:00:00Z`,
+      `${day}T16:00:00Z`,
+    );
+
+    await machine('2026-03-08 16:18');
+    const theirs = (await seed.find(company.id, 'Worktime', {
+      emp_id: other.empNumber,
+    })) as any[];
+    expect(
+      theirs.map((r) => [
+        r.work_date.toISOString().slice(0, 10),
+        r.clock_in,
+        r.clock_out,
+      ]),
+    ).toEqual([[day, '09:00', '17:00']]);
+    expect((await records()).length).toBeGreaterThan(0);
+  });
+
   it('can only be filled by an admin, for a valid period', async () => {
     const { company, admin } = await setup();
     const manager = await loginAs(t, await seed.user('manager', company.id));
