@@ -9,7 +9,7 @@ import {
   Patch,
 } from '@nestjs/common';
 import { AttendanceService } from './attendance.service';
-import { RequireFeature } from '../auth/auth.decorators';
+import { RequireFeature, Roles } from '../auth/auth.decorators';
 
 @RequireFeature('clockin')
 @Controller('attendance')
@@ -18,6 +18,22 @@ export class AttendanceController {
     private readonly attendanceService: AttendanceService,
   ) {}
 
+
+  /**
+   * POST /attendance/fill-missing-days { from, to } (admins)
+   * Creates the worked-time record of every day with punches but no record,
+   * from the punches: days payroll would otherwise skip. Existing records
+   * are left alone. Answers the days created.
+   */
+  @Roles('admin')
+  @Post('fill-missing-days')
+  async fillMissingDays(@Body() body: { from?: unknown; to?: unknown }) {
+    const created = await this.attendanceService.fillMissingDays(
+      body?.from,
+      body?.to,
+    );
+    return { created: created.length, days: created };
+  }
 
   @Post('sync')
   async sync() {

@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import {
   groupPunchesIntoSessions,
+  localDate,
   plannedShiftsByEmployee,
   type PlannedShift,
   type PlanningLike,
@@ -48,6 +49,11 @@ export interface Mismatch {
 // Punches this many days around a change are read: enough for a session to be
 // complete (a night shift ends the next day).
 const MARGIN_DAYS = 3;
+
+// A punch also fills in this many past days of the employee that have punches
+// but no record (see fillMissing)
+const FILL_BACK_DAYS = 35;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const offsetMinutesOf = (utcOffset?: string) => {
   const m = /^([+-])(\d{2}):(\d{2})$/.exec(utcOffset || '+01:00');
@@ -152,6 +158,77 @@ export class WorktimeSyncService {
         sessions ? dayRecords(sessions, offset) : [],
       );
     }
+
+    // Days worked before the employee existed in the app (or before the
+    // server kept the records itself) have punches but no record: payroll
+    // would skip them. The employee's last weeks are filled in here.
+    const today = Date.now();
+    await this.fillMissing(
+      localDate(today - FILL_BACK_DAYS * DAY_MS, offset),
+      localDate(today, offset),
+      empNumber,
+    );
+  }
+
+  /**
+   * Creates the record of every day between `from` and `to` (YYYY-MM-DD,
+   * both included) that has punches but no record, from the punches. Days
+   * with a record (a manager's, an absence…) and days still in progress are
+   * left alone; a closed month is refused by WorktimeService. `empNumber`
+   * limits it to one employee. Returns the days created.
+   */
+  async fillMissing(
+    from: string,
+    to: string,
+    empNumber?: number,
+  ): Promise<{ empNumber: number; date: string }[]> {
+    const offset = await this.offsetMinutes();
+    const range = dayRange(
+      [Date.parse(`${from}T12:00:00Z`), Date.parse(`${to}T12:00:00Z`)],
+      offset,
+      MARGIN_DAYS,
+    );
+    const only = empNumber === undefined ? {} : { empNumber };
+    const [punches, planned, employees, records] = await Promise.all([
+      this.punches(
+        range,
+        offset,
+        empNumber === undefined ? undefined : String(empNumber),
+      ),
+      this.planned(range),
+      this.employeeModel.find(only).select('empNumber').lean().exec(),
+      this.worktimeService.findForReport({
+        start: range.from,
+        end: range.to,
+        ...(empNumber === undefined ? {} : { emp_id: empNumber }),
+      }),
+    ]);
+    const saved = new Set(
+      records.map(
+        (r) => `${Number(r.emp_id)}|${r.work_date?.toISOString().slice(0, 10)}`,
+      ),
+    );
+    const created: { empNumber: number; date: string }[] = [];
+    for (const employee of employees) {
+      const number = Number(employee.empNumber);
+      const key = String(number);
+      const days = this.sessions(
+        punches.get(key) ?? [],
+        planned.get(key) ?? [],
+        offset,
+      );
+      for (const [date, sessions] of days) {
+        if (date < from || date > to || saved.has(`${number}|${date}`)) {
+          continue;
+        }
+        if (sessions.some((s) => s.open)) continue;
+        await this.saveDay(number, date, dayRecords(sessions, offset));
+        created.push({ empNumber: number, date });
+      }
+    }
+    return created.sort(
+      (a, b) => a.date.localeCompare(b.date) || a.empNumber - b.empNumber,
+    );
   }
 
   private async saveDay(empNumber: number, date: string, wanted: DaySummary[]) {

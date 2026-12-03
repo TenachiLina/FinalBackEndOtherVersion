@@ -200,6 +200,14 @@ const EXACT: Record<string, Tr> = {
   },
   // employees, attendance, kiosk
   'Employee not found': { fr: 'Employé introuvable', ar: 'الموظف غير موجود' },
+  'from and to must be YYYY-MM-DD dates, from first': {
+    fr: 'Les dates doivent être au format AAAA-MM-JJ, la première avant la seconde',
+    ar: 'يجب أن يكون التاريخان بصيغة YYYY-MM-DD، الأول قبل الثاني',
+  },
+  'The period can be at most 93 days': {
+    fr: 'La période peut durer 93 jours au plus',
+    ar: 'لا يمكن أن تتجاوز الفترة 93 يومًا',
+  },
   'paidOn must be a YYYY-MM-DD date': {
     fr: 'La date de paiement doit être au format AAAA-MM-JJ',
     ar: 'يجب أن يكون تاريخ الدفع بصيغة YYYY-MM-DD',

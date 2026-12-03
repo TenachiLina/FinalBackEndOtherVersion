@@ -393,6 +393,22 @@ export class AttendanceService {
   }
 
   
+  /** See WorktimeSyncService.fillMissing. At most 93 days at once. */
+  async fillMissingDays(from: unknown, to: unknown) {
+    const day = (v: unknown): v is string =>
+      typeof v === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+      new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
+    if (!day(from) || !day(to) || from > to) {
+      throw new BadRequestException('from and to must be YYYY-MM-DD dates, from first');
+    }
+    const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
+    if (days > 92) {
+      throw new BadRequestException('The period can be at most 93 days');
+    }
+    return this.worktimeSync.fillMissing(from, to);
+  }
+
   async deleteDeviceLog(id: string) {
     // Validate that the ID is a valid MongoDB ObjectId.
     if (!Types.ObjectId.isValid(id)) {

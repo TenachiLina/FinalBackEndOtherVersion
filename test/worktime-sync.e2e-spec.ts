@@ -59,7 +59,17 @@ async function setup() {
       }))
       .sort((a, b) => a.date.localeCompare(b.date));
   const punches = () => seed.find(company.id, 'RawAttendanceLog', {});
-  return { company, employee, shift, admin, pin, machine, records, punches };
+  return {
+    company,
+    employee,
+    shift,
+    admin,
+    pin,
+    machine,
+    records,
+    punches,
+    serial,
+  };
 }
 
 const NIGHTS = [
@@ -415,5 +425,121 @@ describe('an employee without planning, in a company west of UTC', () => {
         punches: { shiftId: null, clockIn: '09:00', clockOut: '17:00' },
       },
     ]);
+  });
+});
+
+describe('days with punches but no record', () => {
+  /** Punches saved straight into the database, as before the server kept the records itself. */
+  const rawPunches = (companyId: string, pin: string, ...utc: string[]) =>
+    runForCompany(companyId, async () => {
+      for (const at of utc) {
+        await t.model('RawAttendanceLog').create({
+          deviceUserId: pin,
+          timestamp: new Date(at),
+          deviceLogId: `raw-${pin}-${at}`,
+        });
+      }
+    });
+
+  it('are created by POST /attendance/fill-missing-days, and the others are left alone', async () => {
+    const { company, admin, pin, records } = await setup();
+    // 8/3 16:18 -> 00:11 and 9/3 16:32 -> 23:52 (Algerian time)
+    await rawPunches(
+      company.id,
+      pin,
+      '2026-03-08T15:18:00Z',
+      '2026-03-08T23:11:00Z',
+      '2026-03-09T15:32:00Z',
+      '2026-03-09T22:52:00Z',
+    );
+    // 9/3 already has a record a manager saved
+    await seed.worktime(company.id, {
+      emp_id: Number(pin),
+      work_date: new Date('2026-03-09T00:00:00Z'),
+      clock_in: '17:00',
+      clock_out: '23:00',
+      work_hours: '06:00',
+    });
+
+    const res = await admin
+      .post('/attendance/fill-missing-days')
+      .send({ from: '2026-03-01', to: '2026-03-31' });
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({
+      created: 1,
+      days: [{ empNumber: Number(pin), date: '2026-03-08' }],
+    });
+    expect(await records()).toMatchObject([
+      {
+        date: '2026-03-08',
+        clockIn: '16:18',
+        clockOut: '00:11',
+        workHours: '07:53',
+      },
+      { date: '2026-03-09', clockIn: '17:00', clockOut: '23:00' },
+    ]);
+
+    // Nothing left to create
+    const again = await admin
+      .post('/attendance/fill-missing-days')
+      .send({ from: '2026-03-01', to: '2026-03-31' });
+    expect(again.body).toEqual({ created: 0, days: [] });
+  });
+
+  it('are filled in for an employee added after their first punches, at their next punch', async () => {
+    const { company, records, serial } = await setup();
+    const now = Date.now();
+    const local = (daysAgo: number, time: string) => {
+      const d = new Date(now - daysAgo * 86_400_000 + 3_600_000)
+        .toISOString()
+        .slice(0, 10);
+      return `${d} ${time}`;
+    };
+    // Number 900 punches before anyone has that number
+    const pin = '900';
+    const day = async (daysAgo: number) => {
+      for (const time of ['09:00', '17:00']) {
+        const res = await request(t.app.getHttpServer())
+          .post(`/iclock/cdata?SN=${serial}&table=ATTLOG&Stamp=9999`)
+          .set('Content-Type', 'text/plain')
+          .send([pin, `${local(daysAgo, time)}:00`, 0, 15, 0].join('	'));
+        expect(res.status).toBe(200);
+      }
+    };
+    await day(5);
+    await day(4);
+    expect((await records()).length).toBe(0);
+
+    await seed.employee(company.id, { empNumber: 900 });
+    await day(2);
+    const dates = (await records()).map((r) => r.date);
+    expect(dates).toEqual([
+      local(5, '').trim(),
+      local(4, '').trim(),
+      local(2, '').trim(),
+    ]);
+  });
+
+  it('can only be filled by an admin, for a valid period', async () => {
+    const { company, admin } = await setup();
+    const manager = await loginAs(t, await seed.user('manager', company.id));
+    expect(
+      (
+        await manager
+          .post('/attendance/fill-missing-days')
+          .send({ from: '2026-03-01', to: '2026-03-31' })
+      ).status,
+    ).toBe(403);
+    const send = (body: object) =>
+      admin.post('/attendance/fill-missing-days').send(body);
+    expect((await send({ from: '2026-03-31', to: '2026-03-01' })).status).toBe(
+      400,
+    );
+    expect((await send({ from: '2026-02-30', to: '2026-03-01' })).status).toBe(
+      400,
+    );
+    expect((await send({ from: '2026-01-01', to: '2026-06-30' })).status).toBe(
+      400,
+    );
   });
 });
