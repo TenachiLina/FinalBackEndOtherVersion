@@ -56,7 +56,11 @@ export class AuditInterceptor implements NestInterceptor {
       method: request.method,
       path: request.originalUrl?.split('?')[0] ?? route,
       targetId: request.params?.id,
-      details: isLogin ? undefined : sanitize(request.body),
+      // Login and the sign-in email carry a password in their text
+      details:
+        isLogin || action === 'user.emailSignIn'
+          ? undefined
+          : sanitize(request.body),
       // From the trusted proxy setting, so it can't be faked by the client
       ip: clientInfo(request).ip,
     };

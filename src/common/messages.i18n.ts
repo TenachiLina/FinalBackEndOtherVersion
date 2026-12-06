@@ -128,6 +128,22 @@ const EXACT: Record<string, Tr> = {
     ar: 'يوجد مستخدم بهذا البريد الإلكتروني بالفعل',
   },
   'User not found': { fr: 'Utilisateur introuvable', ar: 'المستخدم غير موجود' },
+  'Sending emails is not set up on the server': {
+    fr: "L'envoi d'e-mails n'est pas configuré sur le serveur",
+    ar: 'إرسال البريد الإلكتروني غير مُعدّ على الخادم',
+  },
+  'The email could not be sent. Try again later, or send the message another way.': {
+    fr: "L'e-mail n'a pas pu être envoyé. Réessayez plus tard ou envoyez le message autrement.",
+    ar: 'تعذّر إرسال البريد الإلكتروني. حاول لاحقًا أو أرسل الرسالة بطريقة أخرى.',
+  },
+  'Write a subject and a message': {
+    fr: 'Écrivez un objet et un message',
+    ar: 'اكتب موضوعًا ورسالة',
+  },
+  'The message is too long': {
+    fr: 'Le message est trop long',
+    ar: 'الرسالة طويلة جدًا',
+  },
   'This employee is already linked to another user': {
     fr: 'Cet employé est déjà lié à un autre utilisateur',
     ar: 'هذا الموظف مرتبط بالفعل بمستخدم آخر',

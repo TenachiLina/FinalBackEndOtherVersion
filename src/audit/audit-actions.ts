@@ -23,6 +23,7 @@ const ACTIONS: Record<string, string> = {
   'POST /users': 'user.create',
   'PATCH /users/:id': 'user.update',
   'POST /users/:id/password': 'user.resetPassword',
+  'POST /users/:id/email': 'user.emailSignIn',
   'DELETE /users/:id': 'user.delete',
 
   'POST /companies': 'company.create',
