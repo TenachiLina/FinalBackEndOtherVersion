@@ -194,11 +194,6 @@ export class UsersService {
     return this.userModel.findById(id).exec();
   }
 
-  /** The sign-in email of one of the company's accounts. */
-  async emailOf(id: string, companyId: string): Promise<string> {
-    return (await this.findInCompany(id, companyId)).email;
-  }
-
   private async findInCompany(id: string, companyId: string) {
     const user = Types.ObjectId.isValid(id)
       ? await this.userModel

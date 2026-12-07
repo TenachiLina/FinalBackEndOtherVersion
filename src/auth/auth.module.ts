@@ -16,7 +16,6 @@ const KNOWN_PUBLIC_SECRETS = new Set([
 ]);
 import { Employee, EmployeeSchema } from '../employees/employee.shema';
 import { UsersService } from './users.service';
-import { MailService } from '../mail/mail.service';
 import { AuthService } from './auth.service';
 import { AuthGuard } from './auth.guard';
 import { AuthController } from './auth.controller';
@@ -86,7 +85,6 @@ import { PacksController, SubscriptionsController } from './billing.controller';
   ],
   providers: [
     UsersService,
-    MailService,
     AuthService,
     SessionsService,
     { provide: APP_GUARD, useClass: AuthGuard },

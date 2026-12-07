@@ -184,8 +184,6 @@ describe('the rules for sensitive routes', () => {
       'POST /users',
       'PATCH /users/:id',
       'POST /users/:id/password',
-      'GET /users/email-status',
-      'POST /users/:id/email',
       'DELETE /users/:id',
       'PATCH /company',
     ]) {
